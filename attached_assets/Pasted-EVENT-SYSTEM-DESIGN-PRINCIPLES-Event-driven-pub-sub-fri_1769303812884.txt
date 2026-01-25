@@ -1,0 +1,320 @@
+EVENT SYSTEM DESIGN PRINCIPLES
+	•	Event-driven (pub/sub friendly)
+	•	Stateless agents
+	•	Idempotent messages
+	•	Auditable
+	•	AI-interpretable
+	•	Queue-agnostic (SQS, Kafka, Redis, etc.)
+
+Each event includes:
+	•	event_id
+	•	event_type
+	•	timestamp
+	•	source_agent
+	•	correlation_id
+	•	payload
+
+⸻
+
+📦 CORE EVENTS
+
+⸻
+
+BUSINESS_DISCOVERED_EVENT
+
+Triggered by: Web Crawler Agent
+
+Payload:
+	•	business_id
+	•	business_name
+	•	industry
+	•	address
+	•	city
+	•	state
+	•	source
+	•	raw_metadata
+
+⸻
+
+ONLINE_PRESENCE_VERIFIED_EVENT
+
+Triggered by: Verification Agent
+
+Payload:
+	•	business_id
+	•	website_found (true/false)
+	•	domain_checked
+	•	google_business_found
+	•	social_presence
+	•	confidence_score
+
+⸻
+
+LEAD_CREATED_EVENT
+
+Triggered by: CRM Core
+
+Payload:
+	•	lead_id
+	•	business_id
+	•	organization_id
+	•	initial_score
+
+⸻
+
+CONTACT_ENRICHED_EVENT
+
+Triggered by: Contact Intelligence Agent
+
+Payload:
+	•	contact_id
+	•	business_id
+	•	name
+	•	role
+	•	phone
+	•	email
+	•	is_dnc
+	•	verification_level
+
+⸻
+
+CALL_REQUESTED_EVENT
+
+Triggered by: CRM or Orchestrator
+
+Payload:
+	•	lead_id
+	•	contact_id
+	•	priority
+	•	call_script_version
+	•	compliance_flags
+
+⸻
+
+CALL_STARTED_EVENT
+
+Triggered by: Caller Agent
+
+Payload:
+	•	call_id
+	•	lead_id
+	•	contact_id
+	•	agent_id
+	•	start_time
+
+⸻
+
+CALL_COMPLETED_EVENT
+
+Triggered by: Caller Agent
+
+Payload:
+	•	call_id
+	•	duration
+	•	call_status
+	•	recording_url
+
+⸻
+
+CALL_TRANSCRIPT_READY_EVENT
+
+Triggered by: Caller Agent
+
+Payload:
+	•	call_id
+	•	transcript
+	•	sentiment
+	•	objections_detected
+	•	buying_signals_detected
+
+⸻
+
+CALL_OUTCOME_RECORDED_EVENT
+
+Triggered by: Caller Agent
+
+Payload:
+	•	call_id
+	•	outcome (interested / not_interested / callback)
+	•	notes
+	•	next_action
+
+⸻
+
+MEETING_REQUESTED_EVENT
+
+Triggered by: Caller Agent
+
+Payload:
+	•	lead_id
+	•	preferred_time
+	•	urgency_level
+
+⸻
+
+WEB_FORM_SUBMITTED_EVENT
+
+Triggered by: Web Form Agent
+
+Payload:
+	•	lead_id
+	•	endpoint
+	•	submission_status
+	•	response_snapshot
+
+⸻
+
+LEAD_STATUS_UPDATED_EVENT
+
+Triggered by: CRM Core
+
+Payload:
+	•	lead_id
+	•	previous_status
+	•	new_status
+	•	reason
+
+⸻
+
+ACTIVITY_LOGGED_EVENT
+
+Triggered by: Any Agent
+
+Payload:
+	•	lead_id
+	•	actor_type
+	•	actor_id
+	•	action
+	•	metadata
+
+⸻
+
+AGENT_ERROR_EVENT
+
+Triggered by: Any Agent
+
+Payload:
+	•	agent_id
+	•	task_id
+	•	error_type
+	•	error_message
+	•	recoverable (true/false)
+
+⸻
+
+🧠 CALLER AGENT — SALES PSYCHOLOGY KNOWLEDGE SYSTEM
+
+This is not a script.
+This is a cognitive framework the caller agent reasons with dynamically.
+
+⸻
+
+🎯 CORE SALES PSYCHOLOGY PRINCIPLES (EMBEDDED KNOWLEDGE)
+
+⸻
+
+1️⃣ TRUST FIRST, SELL NEVER
+	•	The agent’s goal is credibility, not persuasion
+	•	Uses:
+	•	Calm pacing
+	•	Non-pushy language
+	•	Permission-based questions
+
+Internal rule:
+
+If resistance detected → reduce pressure, increase validation
+
+⸻
+
+2️⃣ STATUS & AUTHORITY SIGNALING
+	•	Subtle authority cues:
+	•	“We work with other local Hawaii businesses”
+	•	“This call is just exploratory”
+	•	Avoids exaggeration or false claims
+
+⸻
+
+3️⃣ LOSS AVERSION (WITHOUT FEAR-MONGERING)
+	•	Frames opportunity cost:
+	•	Missed calls
+	•	Missed searches
+	•	Customers choosing competitors
+	•	Never uses scare tactics
+
+⸻
+
+4️⃣ MICRO-COMMITMENTS
+	•	Never ask for a big “yes”
+	•	Ask small questions:
+	•	“Can I ask you something quick?”
+	•	“Would it make sense to explore that?”
+
+⸻
+
+5️⃣ OBJECTION REFRAMING MODEL
+
+If objection detected:
+	•	“Too busy” → respect + shorten
+	•	“Not interested” → curiosity prompt
+	•	“Already have someone” → differentiation
+
+Internal mapping:
+	•	Objection → emotional root → response strategy
+
+⸻
+
+6️⃣ SOCIAL PROOF (LOCALIZED)
+	•	Emphasize:
+	•	Local businesses
+	•	Same industry
+	•	Similar size
+
+Avoid:
+	•	Namedropping unless verified
+
+⸻
+
+7️⃣ DECISION FATIGUE AVOIDANCE
+	•	Never overwhelm
+	•	One idea at a time
+	•	One next step only
+
+⸻
+
+8️⃣ POWER OF A SOFT CLOSE
+
+Primary close:
+
+“Would it be unreasonable to set up a short, no-pressure conversation?”
+
+Fallback close:
+
+“Should I follow up another time?”
+
+⸻
+
+🧠 CALLER AGENT INTERNAL STATE MODEL
+
+Caller Agent tracks internally:
+	•	Contact emotional tone
+	•	Engagement level (0–100)
+	•	Trust level (0–100)
+	•	Resistance level (0–100)
+	•	Buying signals detected
+	•	Objections raised
+
+Decisions adapt in real time.
+
+⸻
+
+🧩 CALLER AGENT DECISION FLOW (TEXT)
+
+Call starts
+→ establish permission
+→ validate business
+→ identify gap (no web presence)
+→ ask curiosity question
+→ listen
+→ adapt tone
+→ detect signals
+→ propose meeting softly

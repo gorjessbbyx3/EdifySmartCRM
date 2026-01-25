@@ -1,0 +1,201 @@
+ORGANIZATION
+	•	id (UUID)
+	•	name
+	•	industry
+	•	timezone
+	•	created_at
+	•	updated_at
+
+⸻
+
+USER
+	•	id (UUID)
+	•	organization_id
+	•	email
+	•	hashed_password
+	•	full_name
+	•	role_id
+	•	is_active
+	•	created_at
+	•	updated_at
+
+⸻
+
+ROLE
+	•	id (UUID)
+	•	name (admin, sales, viewer)
+	•	permissions (JSON)
+
+⸻
+
+AGENT
+	•	id (UUID)
+	•	type (crawler, verifier, contact, caller, reporter, form_agent)
+	•	name
+	•	status (active, paused, error)
+	•	version
+	•	created_at
+
+⸻
+
+AGENT TASK
+	•	id (UUID)
+	•	agent_id
+	•	task_type
+	•	payload (JSON)
+	•	status (pending, running, completed, failed)
+	•	started_at
+	•	completed_at
+
+⸻
+
+BUSINESS
+	•	id (UUID)
+	•	name
+	•	industry
+	•	address
+	•	city
+	•	state
+	•	zip
+	•	country
+	•	source (google maps, yelp, registry, etc.)
+	•	created_at
+
+⸻
+
+LEAD
+	•	id (UUID)
+	•	business_id
+	•	organization_id
+	•	status (new, verified, contacted, qualified, closed)
+	•	score
+	•	assigned_to (user id)
+	•	created_at
+	•	updated_at
+
+⸻
+
+ONLINE PRESENCE CHECK
+	•	id (UUID)
+	•	business_id
+	•	website_found (true/false)
+	•	domain_checked
+	•	google_business_found (true/false)
+	•	social_presence (true/false)
+	•	confidence_score (0–100)
+	•	checked_at
+
+⸻
+
+CONTACT
+	•	id (UUID)
+	•	business_id
+	•	full_name
+	•	role (owner, manager, etc.)
+	•	phone
+	•	email
+	•	source
+	•	is_dnc (true/false)
+	•	verified (true/false)
+	•	created_at
+
+⸻
+
+CALL
+	•	id (UUID)
+	•	lead_id
+	•	contact_id
+	•	agent_id
+	•	call_status (completed, failed, no_answer)
+	•	call_start
+	•	call_end
+	•	recording_url
+
+⸻
+
+CALL TRANSCRIPT
+	•	id (UUID)
+	•	call_id
+	•	transcript (text)
+	•	sentiment (positive, neutral, negative)
+	•	created_at
+
+⸻
+
+CALL OUTCOME
+	•	id (UUID)
+	•	call_id
+	•	outcome (interested, not_interested, callback)
+	•	notes
+	•	next_action
+	•	created_at
+
+⸻
+
+WEB FORM SUBMISSION
+	•	id (UUID)
+	•	lead_id
+	•	endpoint
+	•	payload (JSON)
+	•	response_status
+	•	submitted_at
+
+⸻
+
+MEETING
+	•	id (UUID)
+	•	lead_id
+	•	scheduled_at
+	•	meeting_link
+	•	status (scheduled, completed, cancelled)
+	•	created_at
+
+⸻
+
+ACTIVITY LOG
+	•	id (UUID)
+	•	lead_id
+	•	actor_type (agent or user)
+	•	actor_id
+	•	action
+	•	metadata (JSON)
+	•	created_at
+
+⸻
+
+AUDIT LOG
+	•	id (UUID)
+	•	entity_type
+	•	entity_id
+	•	action
+	•	before (JSON)
+	•	after (JSON)
+	•	performed_by
+	•	performed_at
+
+⸻
+
+AGENT DATA FLOW (TEXT)
+
+Crawler Agent
+→ creates Business
+→ creates Lead
+
+Verification Agent
+→ Online Presence Check
+→ updates Lead status
+
+Contact Agent
+→ creates Contacts
+
+Caller Agent
+→ creates Calls
+→ Call Transcript
+→ Call Outcome
+
+Reporting Agent
+→ Activity Logs
+→ Lead status updates
+
+Web Form Agent
+→ Web Form Submissions
