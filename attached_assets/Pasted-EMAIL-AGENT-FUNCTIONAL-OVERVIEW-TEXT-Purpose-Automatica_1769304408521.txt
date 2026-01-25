@@ -1,0 +1,156 @@
+EMAIL AGENT — FUNCTIONAL OVERVIEW (TEXT)
+
+Purpose:
+	•	Automatically send personalized outbound emails to verified business leads
+	•	Follow up based on responses
+	•	Log all email activity into the CRM
+	•	Coordinate with Caller Agent and Reporting Agent
+
+⸻
+
+NEW AGENT TYPE
+
+AGENT (existing entity — extended)
+	•	type now also includes: email_sender
+
+⸻
+
+EMAIL CAMPAIGN
+	•	id (UUID)
+	•	organization_id
+	•	name
+	•	objective (intro, follow-up, re-engagement)
+	•	status (draft, active, paused, completed)
+	•	created_at
+
+⸻
+
+EMAIL TEMPLATE
+	•	id (UUID)
+	•	campaign_id
+	•	subject
+	•	body_template (supports variables: {{business_name}}, {{contact_name}}, etc.)
+	•	tone (professional, friendly, direct)
+	•	created_at
+
+⸻
+
+EMAIL MESSAGE
+	•	id (UUID)
+	•	lead_id
+	•	contact_id
+	•	agent_id
+	•	campaign_id
+	•	template_id
+	•	subject
+	•	body_rendered
+	•	status (queued, sent, delivered, bounced, failed)
+	•	provider_message_id
+	•	sent_at
+
+⸻
+
+EMAIL EVENT
+	•	id (UUID)
+	•	email_message_id
+	•	event_type (opened, clicked, replied, bounced, unsubscribed)
+	•	metadata (JSON)
+	•	occurred_at
+
+⸻
+
+EMAIL RESPONSE (OPTIONAL BUT RECOMMENDED)
+	•	id (UUID)
+	•	email_message_id
+	•	response_text
+	•	sentiment (positive, neutral, negative)
+	•	intent (interested, not_interested, question, meeting_request)
+	•	received_at
+
+⸻
+
+EMAIL AGENT BEHAVIOR (TEXT FLOW)
+
+Email Agent
+→ selects verified leads with email contact
+→ chooses active email campaign
+→ renders personalized email
+→ sends email via provider API
+→ logs Email Message
+→ listens for Email Events (opens, clicks, replies)
+→ analyzes response sentiment & intent
+→ updates Lead status
+→ triggers Caller Agent or Meeting creation if interested
+
+⸻
+
+EMAIL + CALLER COORDINATION RULES
+	•	If email intent = interested
+→ create Meeting
+→ notify sales user
+	•	If no response after N days
+→ enqueue Caller Agent
+	•	If unsubscribe or bounce
+→ mark Contact as inactive
+→ exclude from future outreach
+
+⸻
+
+COMPLIANCE FIELDS (IMPORTANT)
+
+CONTACT (extended)
+	•	email_opt_in (true/false)
+	•	unsubscribe_at
+
+EMAIL MESSAGE (extended)
+	•	compliance_footer_version
+	•	unsubscribe_link_used (true/false)
+
+⸻
+
+ACTIVITY LOG (EMAIL EVENTS)
+
+ACTIVITY LOG
+	•	actor_type = agent
+	•	actor_id = email_agent_id
+	•	action examples:
+	•	email_sent
+	•	email_opened
+	•	email_replied
+	•	email_bounced
+
+⸻
+
+UPDATED AGENT DATA FLOW (TEXT)
+
+Crawler Agent
+→ Business
+→ Lead
+
+Verification Agent
+→ Online Presence Check
+
+Contact Agent
+→ Contact
+
+Email Agent
+→ Email Message
+→ Email Events
+→ Lead update
+
+Caller Agent
+→ Call
+→ Call Outcome
+
+Reporting Agent
+→ Activity Log
+→ Analytics
+
+⸻
+
+OPTIONAL NEXT UPGRADES
+	•	Email warm-up logic
+	•	AI-generated subject line testing
+	•	A/B campaign testing
+	•	Automatic follow-up sequencing
+	•	Spam score analysis

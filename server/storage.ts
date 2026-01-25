@@ -1,34 +1,39 @@
+import { randomUUID } from "crypto";
 import {
-  type User,
-  type InsertUser,
-  type Lead,
-  type InsertLead,
-  type Agent,
-  type InsertAgent,
-  type Activity,
-  type InsertActivity,
-  type CallLog,
-  type InsertCallLog,
-  type ExternalContact,
-  type InsertExternalContact,
-  type ExternalConversation,
-  type InsertExternalConversation,
+  User, InsertUser,
+  Organization, InsertOrganization,
+  Role, InsertRole,
+  Agent, InsertAgent,
+  AgentTask, InsertAgentTask,
+  Business, InsertBusiness,
+  Lead, InsertLead,
+  OnlinePresenceCheck, InsertOnlinePresenceCheck,
+  Contact, InsertContact,
+  Call, InsertCall,
+  CallTranscript, InsertCallTranscript,
+  CallOutcome, InsertCallOutcome,
+  WebFormSubmission, InsertWebFormSubmission,
+  Meeting, InsertMeeting,
+  ActivityLog, InsertActivityLog,
+  AuditLog, InsertAuditLog,
+  ExternalContact, InsertExternalContact,
+  ExternalConversation, InsertExternalConversation,
   agentDefinitions,
 } from "@shared/schema";
-import { randomUUID } from "crypto";
 
 export interface IStorage {
   // Users
   getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
+  getUserByEmail(email: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
 
-  // Leads
-  getAllLeads(): Promise<Lead[]>;
-  getLead(id: string): Promise<Lead | undefined>;
-  createLead(lead: InsertLead): Promise<Lead>;
-  updateLead(id: string, data: Partial<InsertLead>): Promise<Lead | undefined>;
-  deleteLead(id: string): Promise<boolean>;
+  // Organizations
+  getOrganization(id: string): Promise<Organization | undefined>;
+  createOrganization(org: InsertOrganization): Promise<Organization>;
+
+  // Roles
+  getRole(id: string): Promise<Role | undefined>;
+  getAllRoles(): Promise<Role[]>;
 
   // Agents
   getAllAgents(): Promise<Agent[]>;
@@ -37,17 +42,71 @@ export interface IStorage {
   updateAgent(id: string, data: Partial<InsertAgent>): Promise<Agent | undefined>;
   deleteAgent(id: string): Promise<boolean>;
 
-  // Activities
-  getAllActivities(): Promise<Activity[]>;
-  getActivitiesByLead(leadId: string): Promise<Activity[]>;
-  createActivity(activity: InsertActivity): Promise<Activity>;
-  deleteActivity(id: string): Promise<boolean>;
+  // Agent Tasks
+  getAllAgentTasks(): Promise<AgentTask[]>;
+  getAgentTasksByAgent(agentId: string): Promise<AgentTask[]>;
+  createAgentTask(task: InsertAgentTask): Promise<AgentTask>;
+  updateAgentTask(id: string, data: Partial<InsertAgentTask>): Promise<AgentTask | undefined>;
 
-  // Call Logs
-  getAllCallLogs(): Promise<CallLog[]>;
-  getCallLogsByLead(leadId: string): Promise<CallLog[]>;
-  createCallLog(callLog: InsertCallLog): Promise<CallLog>;
-  deleteCallLog(id: string): Promise<boolean>;
+  // Businesses
+  getAllBusinesses(): Promise<Business[]>;
+  getBusiness(id: string): Promise<Business | undefined>;
+  createBusiness(business: InsertBusiness): Promise<Business>;
+  updateBusiness(id: string, data: Partial<InsertBusiness>): Promise<Business | undefined>;
+  deleteBusiness(id: string): Promise<boolean>;
+
+  // Leads
+  getAllLeads(): Promise<Lead[]>;
+  getLead(id: string): Promise<Lead | undefined>;
+  getLeadsByBusiness(businessId: string): Promise<Lead[]>;
+  createLead(lead: InsertLead): Promise<Lead>;
+  updateLead(id: string, data: Partial<InsertLead>): Promise<Lead | undefined>;
+  deleteLead(id: string): Promise<boolean>;
+
+  // Online Presence Checks
+  getOnlinePresenceByBusiness(businessId: string): Promise<OnlinePresenceCheck | undefined>;
+  createOnlinePresenceCheck(check: InsertOnlinePresenceCheck): Promise<OnlinePresenceCheck>;
+
+  // Contacts
+  getAllContacts(): Promise<Contact[]>;
+  getContactsByBusiness(businessId: string): Promise<Contact[]>;
+  createContact(contact: InsertContact): Promise<Contact>;
+  updateContact(id: string, data: Partial<InsertContact>): Promise<Contact | undefined>;
+  deleteContact(id: string): Promise<boolean>;
+
+  // Calls
+  getAllCalls(): Promise<Call[]>;
+  getCallsByLead(leadId: string): Promise<Call[]>;
+  createCall(call: InsertCall): Promise<Call>;
+
+  // Call Transcripts
+  getTranscriptByCall(callId: string): Promise<CallTranscript | undefined>;
+  createCallTranscript(transcript: InsertCallTranscript): Promise<CallTranscript>;
+
+  // Call Outcomes
+  getOutcomeByCall(callId: string): Promise<CallOutcome | undefined>;
+  createCallOutcome(outcome: InsertCallOutcome): Promise<CallOutcome>;
+
+  // Web Form Submissions
+  getAllWebFormSubmissions(): Promise<WebFormSubmission[]>;
+  getWebFormSubmissionsByLead(leadId: string): Promise<WebFormSubmission[]>;
+  createWebFormSubmission(submission: InsertWebFormSubmission): Promise<WebFormSubmission>;
+
+  // Meetings
+  getAllMeetings(): Promise<Meeting[]>;
+  getMeetingsByLead(leadId: string): Promise<Meeting[]>;
+  createMeeting(meeting: InsertMeeting): Promise<Meeting>;
+  updateMeeting(id: string, data: Partial<InsertMeeting>): Promise<Meeting | undefined>;
+
+  // Activity Logs
+  getAllActivityLogs(): Promise<ActivityLog[]>;
+  getActivityLogsByLead(leadId: string): Promise<ActivityLog[]>;
+  createActivityLog(log: InsertActivityLog): Promise<ActivityLog>;
+  deleteActivityLog(id: string): Promise<boolean>;
+
+  // Audit Logs
+  getAllAuditLogs(): Promise<AuditLog[]>;
+  createAuditLog(log: InsertAuditLog): Promise<AuditLog>;
 
   // External Contacts
   getAllExternalContacts(): Promise<ExternalContact[]>;
@@ -66,170 +125,205 @@ export interface IStorage {
     totalLeads: number;
     newLeadsToday: number;
     qualifiedLeads: number;
-    wonLeads: number;
+    closedLeads: number;
     conversionRate: number;
     callsMade: number;
   }>;
 }
 
 export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-  private leads: Map<string, Lead>;
-  private agents: Map<string, Agent>;
-  private activities: Map<string, Activity>;
-  private callLogs: Map<string, CallLog>;
-  private externalContacts: Map<string, ExternalContact>;
-  private externalConversations: Map<string, ExternalConversation>;
+  private users: Map<string, User> = new Map();
+  private organizations: Map<string, Organization> = new Map();
+  private roles: Map<string, Role> = new Map();
+  private agents: Map<string, Agent> = new Map();
+  private agentTasks: Map<string, AgentTask> = new Map();
+  private businesses: Map<string, Business> = new Map();
+  private leads: Map<string, Lead> = new Map();
+  private onlinePresenceChecks: Map<string, OnlinePresenceCheck> = new Map();
+  private contacts: Map<string, Contact> = new Map();
+  private calls: Map<string, Call> = new Map();
+  private callTranscripts: Map<string, CallTranscript> = new Map();
+  private callOutcomes: Map<string, CallOutcome> = new Map();
+  private webFormSubmissions: Map<string, WebFormSubmission> = new Map();
+  private meetings: Map<string, Meeting> = new Map();
+  private activityLogs: Map<string, ActivityLog> = new Map();
+  private auditLogs: Map<string, AuditLog> = new Map();
+  private externalContacts: Map<string, ExternalContact> = new Map();
+  private externalConversations: Map<string, ExternalConversation> = new Map();
 
   constructor() {
-    this.users = new Map();
-    this.leads = new Map();
-    this.agents = new Map();
-    this.activities = new Map();
-    this.callLogs = new Map();
-    this.externalContacts = new Map();
-    this.externalConversations = new Map();
-
-    this.initializeAgents();
-    this.seedSampleData();
+    this.seedData();
   }
 
-  private initializeAgents() {
+  private seedData() {
+    // Seed default roles
+    const adminRole: Role = { id: "role-admin", name: "admin", permissions: { all: true } };
+    const salesRole: Role = { id: "role-sales", name: "sales", permissions: { leads: true, calls: true } };
+    const viewerRole: Role = { id: "role-viewer", name: "viewer", permissions: { read: true } };
+    this.roles.set(adminRole.id, adminRole);
+    this.roles.set(salesRole.id, salesRole);
+    this.roles.set(viewerRole.id, viewerRole);
+
+    // Seed default organization
+    const org: Organization = {
+      id: "org-hawaii",
+      name: "Hawaii Small Business CRM",
+      industry: "Technology",
+      timezone: "Pacific/Honolulu",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    this.organizations.set(org.id, org);
+
+    // Seed agents from definitions
     for (const def of agentDefinitions) {
       const agent: Agent = {
         id: def.id,
-        name: def.name,
         type: def.type,
-        status: "offline",
-        currentTask: null,
-        leadsProcessed: 0,
-        successRate: 0,
-        lastActive: null,
-        metadata: null,
+        name: def.name,
+        status: "paused",
+        version: "1.0.0",
+        createdAt: new Date(),
       };
-      this.agents.set(def.id, agent);
+      this.agents.set(agent.id, agent);
     }
-  }
 
-  private seedSampleData() {
-    const sampleLeads: InsertLead[] = [
+    // Activate some agents
+    const crawlerAgent = this.agents.get("crawler-agent");
+    if (crawlerAgent) {
+      crawlerAgent.status = "active";
+    }
+    const verifierAgent = this.agents.get("verifier-agent");
+    if (verifierAgent) {
+      verifierAgent.status = "active";
+    }
+
+    // Seed sample businesses
+    const sampleBusinesses: InsertBusiness[] = [
       {
-        businessName: "Aloha Surf Shop",
-        address: "123 Beach Blvd, Honolulu, HI",
+        name: "Aloha Surf Shop",
         industry: "Retail",
-        phone: "(808) 555-0101",
-        email: "contact@alohasurf.example",
+        address: "123 Waikiki Beach Rd",
+        city: "Honolulu",
+        state: "HI",
+        zip: "96815",
         source: "google_maps",
-        status: "new",
-        confidenceScore: 85,
-        hasWebsite: false,
-        hasSocialMedia: true,
-        hasGoogleBusiness: true,
       },
       {
-        businessName: "Kona Coffee Roasters",
-        address: "456 Coffee Lane, Kailua-Kona, HI",
+        name: "Kona Coffee Roasters",
         industry: "Food & Beverage",
-        phone: "(808) 555-0202",
-        email: "info@konacoffee.example",
+        address: "456 Kona Way",
+        city: "Kailua-Kona",
+        state: "HI",
+        zip: "96740",
         source: "yelp",
-        status: "contacted",
-        confidenceScore: 72,
-        hasWebsite: true,
-        hasSocialMedia: true,
-        hasGoogleBusiness: true,
       },
       {
-        businessName: "Maui Plumbing Co",
-        address: "789 Pipe Street, Lahaina, HI",
+        name: "Maui Plumbing Co",
         industry: "Home Services",
-        phone: "(808) 555-0303",
-        source: "directory",
-        status: "qualified",
-        confidenceScore: 90,
-        hasWebsite: false,
-        hasSocialMedia: false,
-        hasGoogleBusiness: true,
-      },
-      {
-        businessName: "Pacific Auto Repair",
-        address: "321 Motor Ave, Hilo, HI",
-        industry: "Automotive",
-        phone: "(808) 555-0404",
+        address: "789 Lahaina St",
+        city: "Lahaina",
+        state: "HI",
+        zip: "96761",
         source: "registry",
-        status: "proposal",
-        confidenceScore: 65,
-        hasWebsite: false,
-        hasSocialMedia: false,
-        hasGoogleBusiness: false,
-        dncRisk: true,
       },
       {
-        businessName: "Island Wedding Planners",
-        address: "555 Romantic Way, Waikiki, HI",
-        industry: "Events",
-        phone: "(808) 555-0505",
-        email: "events@islandweddings.example",
-        source: "web_form",
-        status: "won",
-        confidenceScore: 95,
-        hasWebsite: true,
-        hasSocialMedia: true,
-        hasGoogleBusiness: true,
+        name: "Pacific Island Tours",
+        industry: "Tourism",
+        address: "321 Harbor Dr",
+        city: "Honolulu",
+        state: "HI",
+        zip: "96813",
+        source: "directory",
       },
     ];
 
-    for (const leadData of sampleLeads) {
+    const businessIds: string[] = [];
+    for (const bizData of sampleBusinesses) {
+      const id = randomUUID();
+      const business: Business = {
+        ...bizData,
+        id,
+        country: "USA",
+        createdAt: new Date(),
+      };
+      this.businesses.set(id, business);
+      businessIds.push(id);
+    }
+
+    // Seed leads for businesses
+    const leadStatuses: Array<"new" | "verified" | "contacted" | "qualified"> = ["new", "verified", "contacted", "qualified"];
+    for (let i = 0; i < businessIds.length; i++) {
       const id = randomUUID();
       const lead: Lead = {
-        ...leadData,
         id,
+        businessId: businessIds[i],
+        organizationId: "org-hawaii",
+        status: leadStatuses[i % leadStatuses.length],
+        score: Math.floor(Math.random() * 100),
+        assignedTo: null,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
       this.leads.set(id, lead);
     }
 
-    const crawlerAgent = this.agents.get("crawler-agent");
-    if (crawlerAgent) {
-      crawlerAgent.status = "online";
-      crawlerAgent.leadsProcessed = 127;
-      crawlerAgent.successRate = 78;
+    // Seed some contacts
+    const sampleContacts: Array<{ businessIndex: number; fullName: string; role: string; phone: string; email: string }> = [
+      { businessIndex: 0, fullName: "Mike Kahana", role: "owner", phone: "808-555-0101", email: "mike@alohasurf.com" },
+      { businessIndex: 1, fullName: "Sarah Kona", role: "manager", phone: "808-555-0102", email: "sarah@konacoffee.com" },
+      { businessIndex: 2, fullName: "John Maui", role: "owner", phone: "808-555-0103", email: "john@mauiplumbing.com" },
+    ];
+
+    for (const contactData of sampleContacts) {
+      const id = randomUUID();
+      const contact: Contact = {
+        id,
+        businessId: businessIds[contactData.businessIndex],
+        fullName: contactData.fullName,
+        role: contactData.role,
+        phone: contactData.phone,
+        email: contactData.email,
+        source: "crawler",
+        isDnc: false,
+        verified: true,
+        createdAt: new Date(),
+      };
+      this.contacts.set(id, contact);
     }
 
-    const verifierAgent = this.agents.get("verifier-agent");
-    if (verifierAgent) {
-      verifierAgent.status = "online";
-      verifierAgent.leadsProcessed = 98;
-      verifierAgent.successRate = 92;
+    // Seed online presence checks
+    for (const bizId of businessIds) {
+      const id = randomUUID();
+      const check: OnlinePresenceCheck = {
+        id,
+        businessId: bizId,
+        websiteFound: Math.random() > 0.3,
+        domainChecked: "example.com",
+        googleBusinessFound: Math.random() > 0.4,
+        socialPresence: Math.random() > 0.5,
+        confidenceScore: Math.floor(Math.random() * 40) + 60,
+        checkedAt: new Date(),
+      };
+      this.onlinePresenceChecks.set(id, check);
     }
 
-    const sampleActivities: InsertActivity[] = [
-      {
-        type: "lead_created",
-        description: "New lead discovered: Aloha Surf Shop",
-        agentId: "crawler-agent",
-      },
-      {
-        type: "agent_action",
-        description: "Verification completed for Kona Coffee Roasters",
-        agentId: "verifier-agent",
-      },
-      {
-        type: "status_changed",
-        description: "Lead status changed to Qualified: Maui Plumbing Co",
-      },
+    // Seed activity logs
+    const sampleActivities: InsertActivityLog[] = [
+      { actorType: "agent", actorId: "crawler-agent", action: "business_discovered", metadata: { businessName: "Aloha Surf Shop" } },
+      { actorType: "agent", actorId: "verifier-agent", action: "online_presence_checked", metadata: { score: 85 } },
+      { actorType: "agent", actorId: "contact-agent", action: "contact_extracted", metadata: { contactName: "Mike Kahana" } },
     ];
 
     for (const actData of sampleActivities) {
       const id = randomUUID();
-      const activity: Activity = {
+      const log: ActivityLog = {
         ...actData,
         id,
         leadId: null,
         createdAt: new Date(),
       };
-      this.activities.set(id, activity);
+      this.activityLogs.set(id, log);
     }
   }
 
@@ -238,15 +332,118 @@ export class MemStorage implements IStorage {
     return this.users.get(id);
   }
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find((user) => user.username === username);
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    return Array.from(this.users.values()).find((user) => user.email === email);
   }
 
   async createUser(insertUser: InsertUser): Promise<User> {
     const id = randomUUID();
-    const user: User = { ...insertUser, id };
+    const user: User = { ...insertUser, id, createdAt: new Date(), updatedAt: new Date() };
     this.users.set(id, user);
     return user;
+  }
+
+  // Organizations
+  async getOrganization(id: string): Promise<Organization | undefined> {
+    return this.organizations.get(id);
+  }
+
+  async createOrganization(insertOrg: InsertOrganization): Promise<Organization> {
+    const id = randomUUID();
+    const org: Organization = { ...insertOrg, id, createdAt: new Date(), updatedAt: new Date() };
+    this.organizations.set(id, org);
+    return org;
+  }
+
+  // Roles
+  async getRole(id: string): Promise<Role | undefined> {
+    return this.roles.get(id);
+  }
+
+  async getAllRoles(): Promise<Role[]> {
+    return Array.from(this.roles.values());
+  }
+
+  // Agents
+  async getAllAgents(): Promise<Agent[]> {
+    return Array.from(this.agents.values());
+  }
+
+  async getAgent(id: string): Promise<Agent | undefined> {
+    return this.agents.get(id);
+  }
+
+  async createAgent(insertAgent: InsertAgent): Promise<Agent> {
+    const id = randomUUID();
+    const agent: Agent = { ...insertAgent, id, createdAt: new Date() };
+    this.agents.set(id, agent);
+    return agent;
+  }
+
+  async updateAgent(id: string, data: Partial<InsertAgent>): Promise<Agent | undefined> {
+    const existing = this.agents.get(id);
+    if (!existing) return undefined;
+    const updated: Agent = { ...existing, ...data };
+    this.agents.set(id, updated);
+    return updated;
+  }
+
+  async deleteAgent(id: string): Promise<boolean> {
+    return this.agents.delete(id);
+  }
+
+  // Agent Tasks
+  async getAllAgentTasks(): Promise<AgentTask[]> {
+    return Array.from(this.agentTasks.values());
+  }
+
+  async getAgentTasksByAgent(agentId: string): Promise<AgentTask[]> {
+    return Array.from(this.agentTasks.values()).filter((t) => t.agentId === agentId);
+  }
+
+  async createAgentTask(insertTask: InsertAgentTask): Promise<AgentTask> {
+    const id = randomUUID();
+    const task: AgentTask = { ...insertTask, id };
+    this.agentTasks.set(id, task);
+    return task;
+  }
+
+  async updateAgentTask(id: string, data: Partial<InsertAgentTask>): Promise<AgentTask | undefined> {
+    const existing = this.agentTasks.get(id);
+    if (!existing) return undefined;
+    const updated: AgentTask = { ...existing, ...data };
+    this.agentTasks.set(id, updated);
+    return updated;
+  }
+
+  // Businesses
+  async getAllBusinesses(): Promise<Business[]> {
+    return Array.from(this.businesses.values()).sort(
+      (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+    );
+  }
+
+  async getBusiness(id: string): Promise<Business | undefined> {
+    return this.businesses.get(id);
+  }
+
+  async createBusiness(insertBusiness: InsertBusiness): Promise<Business> {
+    const id = randomUUID();
+    const business: Business = { ...insertBusiness, id, createdAt: new Date() };
+    this.businesses.set(id, business);
+    return business;
+  }
+
+  async updateBusiness(id: string, data: Partial<InsertBusiness>): Promise<Business | undefined> {
+    const existing = this.businesses.get(id);
+    if (!existing) return undefined;
+    const updated: Business = { ...existing, ...data };
+    this.businesses.set(id, updated);
+    return updated;
+  }
+
+  async deleteBusiness(id: string): Promise<boolean> {
+    return this.businesses.delete(id);
   }
 
   // Leads
@@ -260,14 +457,13 @@ export class MemStorage implements IStorage {
     return this.leads.get(id);
   }
 
+  async getLeadsByBusiness(businessId: string): Promise<Lead[]> {
+    return Array.from(this.leads.values()).filter((l) => l.businessId === businessId);
+  }
+
   async createLead(insertLead: InsertLead): Promise<Lead> {
     const id = randomUUID();
-    const lead: Lead = {
-      ...insertLead,
-      id,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
+    const lead: Lead = { ...insertLead, id, createdAt: new Date(), updatedAt: new Date() };
     this.leads.set(id, lead);
     return lead;
   }
@@ -275,12 +471,7 @@ export class MemStorage implements IStorage {
   async updateLead(id: string, data: Partial<InsertLead>): Promise<Lead | undefined> {
     const existing = this.leads.get(id);
     if (!existing) return undefined;
-
-    const updated: Lead = {
-      ...existing,
-      ...data,
-      updatedAt: new Date(),
-    };
+    const updated: Lead = { ...existing, ...data, updatedAt: new Date() };
     this.leads.set(id, updated);
     return updated;
   }
@@ -289,95 +480,164 @@ export class MemStorage implements IStorage {
     return this.leads.delete(id);
   }
 
-  // Agents
-  async getAllAgents(): Promise<Agent[]> {
-    return Array.from(this.agents.values());
+  // Online Presence Checks
+  async getOnlinePresenceByBusiness(businessId: string): Promise<OnlinePresenceCheck | undefined> {
+    return Array.from(this.onlinePresenceChecks.values()).find((c) => c.businessId === businessId);
   }
 
-  async getAgent(id: string): Promise<Agent | undefined> {
-    return this.agents.get(id);
+  async createOnlinePresenceCheck(insertCheck: InsertOnlinePresenceCheck): Promise<OnlinePresenceCheck> {
+    const id = randomUUID();
+    const check: OnlinePresenceCheck = { ...insertCheck, id, checkedAt: new Date() };
+    this.onlinePresenceChecks.set(id, check);
+    return check;
   }
 
-  async createAgent(insertAgent: InsertAgent): Promise<Agent> {
-    const agent: Agent = {
-      ...insertAgent,
-      lastActive: null,
-    };
-    this.agents.set(agent.id, agent);
-    return agent;
+  // Contacts
+  async getAllContacts(): Promise<Contact[]> {
+    return Array.from(this.contacts.values()).sort(
+      (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+    );
   }
 
-  async updateAgent(id: string, data: Partial<InsertAgent>): Promise<Agent | undefined> {
-    const existing = this.agents.get(id);
+  async getContactsByBusiness(businessId: string): Promise<Contact[]> {
+    return Array.from(this.contacts.values()).filter((c) => c.businessId === businessId);
+  }
+
+  async createContact(insertContact: InsertContact): Promise<Contact> {
+    const id = randomUUID();
+    const contact: Contact = { ...insertContact, id, createdAt: new Date() };
+    this.contacts.set(id, contact);
+    return contact;
+  }
+
+  async updateContact(id: string, data: Partial<InsertContact>): Promise<Contact | undefined> {
+    const existing = this.contacts.get(id);
     if (!existing) return undefined;
-
-    const updated: Agent = {
-      ...existing,
-      ...data,
-      lastActive: new Date(),
-    };
-    this.agents.set(id, updated);
+    const updated: Contact = { ...existing, ...data };
+    this.contacts.set(id, updated);
     return updated;
   }
 
-  async deleteAgent(id: string): Promise<boolean> {
-    return this.agents.delete(id);
+  async deleteContact(id: string): Promise<boolean> {
+    return this.contacts.delete(id);
   }
 
-  // Activities
-  async getAllActivities(): Promise<Activity[]> {
-    return Array.from(this.activities.values()).sort(
+  // Calls
+  async getAllCalls(): Promise<Call[]> {
+    return Array.from(this.calls.values());
+  }
+
+  async getCallsByLead(leadId: string): Promise<Call[]> {
+    return Array.from(this.calls.values()).filter((c) => c.leadId === leadId);
+  }
+
+  async createCall(insertCall: InsertCall): Promise<Call> {
+    const id = randomUUID();
+    const call: Call = { ...insertCall, id };
+    this.calls.set(id, call);
+    return call;
+  }
+
+  // Call Transcripts
+  async getTranscriptByCall(callId: string): Promise<CallTranscript | undefined> {
+    return Array.from(this.callTranscripts.values()).find((t) => t.callId === callId);
+  }
+
+  async createCallTranscript(insertTranscript: InsertCallTranscript): Promise<CallTranscript> {
+    const id = randomUUID();
+    const transcript: CallTranscript = { ...insertTranscript, id, createdAt: new Date() };
+    this.callTranscripts.set(id, transcript);
+    return transcript;
+  }
+
+  // Call Outcomes
+  async getOutcomeByCall(callId: string): Promise<CallOutcome | undefined> {
+    return Array.from(this.callOutcomes.values()).find((o) => o.callId === callId);
+  }
+
+  async createCallOutcome(insertOutcome: InsertCallOutcome): Promise<CallOutcome> {
+    const id = randomUUID();
+    const outcome: CallOutcome = { ...insertOutcome, id, createdAt: new Date() };
+    this.callOutcomes.set(id, outcome);
+    return outcome;
+  }
+
+  // Web Form Submissions
+  async getAllWebFormSubmissions(): Promise<WebFormSubmission[]> {
+    return Array.from(this.webFormSubmissions.values());
+  }
+
+  async getWebFormSubmissionsByLead(leadId: string): Promise<WebFormSubmission[]> {
+    return Array.from(this.webFormSubmissions.values()).filter((s) => s.leadId === leadId);
+  }
+
+  async createWebFormSubmission(insertSubmission: InsertWebFormSubmission): Promise<WebFormSubmission> {
+    const id = randomUUID();
+    const submission: WebFormSubmission = { ...insertSubmission, id, submittedAt: new Date() };
+    this.webFormSubmissions.set(id, submission);
+    return submission;
+  }
+
+  // Meetings
+  async getAllMeetings(): Promise<Meeting[]> {
+    return Array.from(this.meetings.values());
+  }
+
+  async getMeetingsByLead(leadId: string): Promise<Meeting[]> {
+    return Array.from(this.meetings.values()).filter((m) => m.leadId === leadId);
+  }
+
+  async createMeeting(insertMeeting: InsertMeeting): Promise<Meeting> {
+    const id = randomUUID();
+    const meeting: Meeting = { ...insertMeeting, id, createdAt: new Date() };
+    this.meetings.set(id, meeting);
+    return meeting;
+  }
+
+  async updateMeeting(id: string, data: Partial<InsertMeeting>): Promise<Meeting | undefined> {
+    const existing = this.meetings.get(id);
+    if (!existing) return undefined;
+    const updated: Meeting = { ...existing, ...data };
+    this.meetings.set(id, updated);
+    return updated;
+  }
+
+  // Activity Logs
+  async getAllActivityLogs(): Promise<ActivityLog[]> {
+    return Array.from(this.activityLogs.values()).sort(
       (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
     );
   }
 
-  async getActivitiesByLead(leadId: string): Promise<Activity[]> {
-    return Array.from(this.activities.values())
-      .filter((a) => a.leadId === leadId)
+  async getActivityLogsByLead(leadId: string): Promise<ActivityLog[]> {
+    return Array.from(this.activityLogs.values())
+      .filter((l) => l.leadId === leadId)
       .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
   }
 
-  async createActivity(insertActivity: InsertActivity): Promise<Activity> {
+  async createActivityLog(insertLog: InsertActivityLog): Promise<ActivityLog> {
     const id = randomUUID();
-    const activity: Activity = {
-      ...insertActivity,
-      id,
-      createdAt: new Date(),
-    };
-    this.activities.set(id, activity);
-    return activity;
+    const log: ActivityLog = { ...insertLog, id, createdAt: new Date() };
+    this.activityLogs.set(id, log);
+    return log;
   }
 
-  async deleteActivity(id: string): Promise<boolean> {
-    return this.activities.delete(id);
+  async deleteActivityLog(id: string): Promise<boolean> {
+    return this.activityLogs.delete(id);
   }
 
-  // Call Logs
-  async getAllCallLogs(): Promise<CallLog[]> {
-    return Array.from(this.callLogs.values()).sort(
-      (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+  // Audit Logs
+  async getAllAuditLogs(): Promise<AuditLog[]> {
+    return Array.from(this.auditLogs.values()).sort(
+      (a, b) => new Date(b.performedAt || 0).getTime() - new Date(a.performedAt || 0).getTime()
     );
   }
 
-  async getCallLogsByLead(leadId: string): Promise<CallLog[]> {
-    return Array.from(this.callLogs.values())
-      .filter((c) => c.leadId === leadId)
-      .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
-  }
-
-  async createCallLog(insertCallLog: InsertCallLog): Promise<CallLog> {
+  async createAuditLog(insertLog: InsertAuditLog): Promise<AuditLog> {
     const id = randomUUID();
-    const callLog: CallLog = {
-      ...insertCallLog,
-      id,
-      createdAt: new Date(),
-    };
-    this.callLogs.set(id, callLog);
-    return callLog;
-  }
-
-  async deleteCallLog(id: string): Promise<boolean> {
-    return this.callLogs.delete(id);
+    const log: AuditLog = { ...insertLog, id, performedAt: new Date() };
+    this.auditLogs.set(id, log);
+    return log;
   }
 
   // External Contacts
@@ -395,23 +655,13 @@ export class MemStorage implements IStorage {
     const existing = Array.from(this.externalContacts.values()).find(
       (c) => c.externalId === contact.externalId
     );
-
     if (existing) {
-      const updated: ExternalContact = {
-        ...existing,
-        ...contact,
-        syncedAt: new Date(),
-      };
+      const updated: ExternalContact = { ...existing, ...contact, syncedAt: new Date() };
       this.externalContacts.set(existing.id, updated);
       return updated;
     }
-
     const id = randomUUID();
-    const newContact: ExternalContact = {
-      ...contact,
-      id,
-      syncedAt: new Date(),
-    };
+    const newContact: ExternalContact = { ...contact, id, syncedAt: new Date() };
     this.externalContacts.set(id, newContact);
     return newContact;
   }
@@ -435,23 +685,13 @@ export class MemStorage implements IStorage {
     const existing = Array.from(this.externalConversations.values()).find(
       (c) => c.externalId === conversation.externalId
     );
-
     if (existing) {
-      const updated: ExternalConversation = {
-        ...existing,
-        ...conversation,
-        syncedAt: new Date(),
-      };
+      const updated: ExternalConversation = { ...existing, ...conversation, syncedAt: new Date() };
       this.externalConversations.set(existing.id, updated);
       return updated;
     }
-
     const id = randomUUID();
-    const newConversation: ExternalConversation = {
-      ...conversation,
-      id,
-      syncedAt: new Date(),
-    };
+    const newConversation: ExternalConversation = { ...conversation, id, syncedAt: new Date() };
     this.externalConversations.set(id, newConversation);
     return newConversation;
   }
@@ -465,12 +705,12 @@ export class MemStorage implements IStorage {
     totalLeads: number;
     newLeadsToday: number;
     qualifiedLeads: number;
-    wonLeads: number;
+    closedLeads: number;
     conversionRate: number;
     callsMade: number;
   }> {
     const leads = Array.from(this.leads.values());
-    const callLogs = Array.from(this.callLogs.values());
+    const calls = Array.from(this.calls.values());
 
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -478,15 +718,15 @@ export class MemStorage implements IStorage {
     const totalLeads = leads.length;
     const newLeadsToday = leads.filter((l) => l.createdAt && new Date(l.createdAt) >= today).length;
     const qualifiedLeads = leads.filter((l) => l.status === "qualified").length;
-    const wonLeads = leads.filter((l) => l.status === "won").length;
-    const conversionRate = totalLeads > 0 ? Math.round((wonLeads / totalLeads) * 100) : 0;
-    const callsMade = callLogs.length;
+    const closedLeads = leads.filter((l) => l.status === "closed").length;
+    const conversionRate = totalLeads > 0 ? Math.round((closedLeads / totalLeads) * 100) : 0;
+    const callsMade = calls.length;
 
     return {
       totalLeads,
       newLeadsToday,
       qualifiedLeads,
-      wonLeads,
+      closedLeads,
       conversionRate,
       callsMade,
     };

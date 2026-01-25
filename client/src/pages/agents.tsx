@@ -57,20 +57,18 @@ function AgentCard({
   onRun: (agentId: string) => void;
 }) {
   const Icon = iconMap[definition.icon] || Bot;
-  const isOnline = agent?.status === "online" || agent?.status === "busy";
-  const isBusy = agent?.status === "busy";
+  const isActive = agent?.status === "active";
+  const isPaused = agent?.status === "paused";
 
   const statusColors = {
-    online: "bg-green-500",
-    busy: "bg-yellow-500 animate-pulse",
-    offline: "bg-gray-400",
+    active: "bg-green-500",
+    paused: "bg-gray-400",
     error: "bg-red-500",
   };
 
   const statusLabels = {
-    online: "Online",
-    busy: "Processing",
-    offline: "Offline",
+    active: "Active",
+    paused: "Paused",
     error: "Error",
   };
 
@@ -97,41 +95,38 @@ function AgentCard({
           </CardDescription>
         </div>
         <Switch
-          checked={isOnline}
+          checked={isActive}
           onCheckedChange={(checked) =>
-            onToggle(definition.id, checked ? "online" : "offline")
+            onToggle(definition.id, checked ? "active" : "paused")
           }
-          disabled={isBusy}
+          disabled={false}
           data-testid={`switch-agent-${definition.id}`}
         />
       </CardHeader>
       <CardContent className="flex-1">
         <div className="grid grid-cols-2 gap-4">
           <div className="flex flex-col gap-1">
-            <span className="text-xs text-muted-foreground">Leads Processed</span>
-            <span className="text-2xl font-bold">{agent?.leadsProcessed || 0}</span>
+            <span className="text-xs text-muted-foreground">Type</span>
+            <span className="text-sm font-medium capitalize">{agent?.type || definition.type}</span>
           </div>
           <div className="flex flex-col gap-1">
-            <span className="text-xs text-muted-foreground">Success Rate</span>
-            <div className="flex items-center gap-2">
-              <span className="text-2xl font-bold">{agent?.successRate || 0}%</span>
-            </div>
+            <span className="text-xs text-muted-foreground">Version</span>
+            <span className="text-sm font-medium">{agent?.version || "1.0.0"}</span>
           </div>
         </div>
-        {agent?.currentTask && (
+        {isActive && (
           <div className="mt-4 rounded-md bg-muted p-3">
             <div className="flex items-center gap-2 text-sm">
               <Activity className="h-4 w-4 animate-pulse text-primary" />
-              <span className="text-muted-foreground">Current task:</span>
+              <span className="text-muted-foreground">Running tasks...</span>
             </div>
-            <p className="mt-1 text-sm font-medium truncate">{agent.currentTask}</p>
           </div>
         )}
-        {!agent?.currentTask && isOnline && (
+        {isPaused && (
           <div className="mt-4 rounded-md bg-muted/50 p-3">
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <Clock className="h-4 w-4" />
-              <span>Idle - waiting for tasks</span>
+              <span>Paused - ready to activate</span>
             </div>
           </div>
         )}
@@ -142,20 +137,11 @@ function AgentCard({
           size="sm"
           className="flex-1"
           onClick={() => onRun(definition.id)}
-          disabled={!isOnline || isBusy}
+          disabled={!isActive}
           data-testid={`button-run-${definition.id}`}
         >
-          {isBusy ? (
-            <>
-              <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
-              Running...
-            </>
-          ) : (
-            <>
-              <Play className="mr-2 h-4 w-4" />
-              Run Now
-            </>
-          )}
+          <Play className="mr-2 h-4 w-4" />
+          Run Task
         </Button>
         <Button variant="ghost" size="icon" data-testid={`button-settings-${definition.id}`}>
           <Settings className="h-4 w-4" />
@@ -166,12 +152,10 @@ function AgentCard({
 }
 
 function AgentStats({ agents }: { agents: Agent[] }) {
-  const onlineCount = agents.filter((a) => a.status === "online" || a.status === "busy").length;
-  const busyCount = agents.filter((a) => a.status === "busy").length;
-  const totalProcessed = agents.reduce((sum, a) => sum + (a.leadsProcessed || 0), 0);
-  const avgSuccessRate = agents.length > 0
-    ? Math.round(agents.reduce((sum, a) => sum + (a.successRate || 0), 0) / agents.length)
-    : 0;
+  const activeCount = agents.filter((a) => a.status === "active").length;
+  const pausedCount = agents.filter((a) => a.status === "paused").length;
+  const errorCount = agents.filter((a) => a.status === "error").length;
+  const totalAgents = agents.length;
 
   return (
     <div className="grid gap-4 md:grid-cols-4">
@@ -182,8 +166,8 @@ function AgentStats({ agents }: { agents: Agent[] }) {
               <CheckCircle2 className="h-5 w-5 text-green-600 dark:text-green-400" />
             </div>
             <div>
-              <p className="text-2xl font-bold">{onlineCount}</p>
-              <p className="text-sm text-muted-foreground">Agents Online</p>
+              <p className="text-2xl font-bold">{activeCount}</p>
+              <p className="text-sm text-muted-foreground">Active Agents</p>
             </div>
           </div>
         </CardContent>
@@ -191,12 +175,25 @@ function AgentStats({ agents }: { agents: Agent[] }) {
       <Card>
         <CardContent className="pt-6">
           <div className="flex items-center gap-4">
-            <div className="flex h-10 w-10 items-center justify-center rounded-md bg-yellow-100 dark:bg-yellow-900/30">
-              <Activity className="h-5 w-5 text-yellow-600 dark:text-yellow-400" />
+            <div className="flex h-10 w-10 items-center justify-center rounded-md bg-gray-100 dark:bg-gray-900/30">
+              <Pause className="h-5 w-5 text-gray-600 dark:text-gray-400" />
             </div>
             <div>
-              <p className="text-2xl font-bold">{busyCount}</p>
-              <p className="text-sm text-muted-foreground">Currently Active</p>
+              <p className="text-2xl font-bold">{pausedCount}</p>
+              <p className="text-sm text-muted-foreground">Paused</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardContent className="pt-6">
+          <div className="flex items-center gap-4">
+            <div className="flex h-10 w-10 items-center justify-center rounded-md bg-red-100 dark:bg-red-900/30">
+              <AlertCircle className="h-5 w-5 text-red-600 dark:text-red-400" />
+            </div>
+            <div>
+              <p className="text-2xl font-bold">{errorCount}</p>
+              <p className="text-sm text-muted-foreground">Errors</p>
             </div>
           </div>
         </CardContent>
@@ -205,24 +202,11 @@ function AgentStats({ agents }: { agents: Agent[] }) {
         <CardContent className="pt-6">
           <div className="flex items-center gap-4">
             <div className="flex h-10 w-10 items-center justify-center rounded-md bg-blue-100 dark:bg-blue-900/30">
-              <Zap className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+              <Bot className="h-5 w-5 text-blue-600 dark:text-blue-400" />
             </div>
             <div>
-              <p className="text-2xl font-bold">{totalProcessed}</p>
-              <p className="text-sm text-muted-foreground">Leads Processed</p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardContent className="pt-6">
-          <div className="flex items-center gap-4">
-            <div className="flex h-10 w-10 items-center justify-center rounded-md bg-purple-100 dark:bg-purple-900/30">
-              <BarChart3 className="h-5 w-5 text-purple-600 dark:text-purple-400" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold">{avgSuccessRate}%</p>
-              <p className="text-sm text-muted-foreground">Avg Success Rate</p>
+              <p className="text-2xl font-bold">{totalAgents}</p>
+              <p className="text-sm text-muted-foreground">Total Agents</p>
             </div>
           </div>
         </CardContent>

@@ -19,7 +19,7 @@ import {
   Zap,
 } from "lucide-react";
 import { Link } from "wouter";
-import type { Lead, Agent, Activity as ActivityType } from "@shared/schema";
+import type { Lead, Agent, ActivityLog } from "@shared/schema";
 import { agentDefinitions, pipelineStages } from "@shared/schema";
 
 function StatCard({
@@ -76,11 +76,9 @@ function StatCard({
 }
 
 function AgentStatusCard({ agent }: { agent: Agent }) {
-  const definition = agentDefinitions.find((d) => d.id === agent.id);
   const statusColors = {
-    online: "bg-green-500",
-    busy: "bg-yellow-500",
-    offline: "bg-gray-400",
+    active: "bg-green-500",
+    paused: "bg-gray-400",
     error: "bg-red-500",
   };
 
@@ -96,16 +94,16 @@ function AgentStatusCard({ agent }: { agent: Agent }) {
         <div className="flex items-center gap-2">
           <span className="font-medium text-sm truncate">{agent.name}</span>
           <span
-            className={`h-2 w-2 rounded-full ${statusColors[agent.status as keyof typeof statusColors] || statusColors.offline}`}
+            className={`h-2 w-2 rounded-full ${statusColors[agent.status as keyof typeof statusColors] || statusColors.paused}`}
           />
         </div>
         <p className="text-xs text-muted-foreground truncate">
-          {agent.currentTask || "Idle"}
+          {agent.status === "active" ? "Running" : "Idle"}
         </p>
       </div>
       <div className="text-right">
-        <div className="text-sm font-medium">{agent.leadsProcessed}</div>
-        <div className="text-xs text-muted-foreground">processed</div>
+        <div className="text-sm font-medium capitalize">{agent.status}</div>
+        <div className="text-xs text-muted-foreground">v{agent.version}</div>
       </div>
     </div>
   );
@@ -144,14 +142,43 @@ function PipelineCard({
   );
 }
 
-function RecentActivityItem({ activity }: { activity: ActivityType }) {
+function RecentActivityItem({ activity }: { activity: ActivityLog }) {
   const typeIcons: Record<string, React.ElementType> = {
     lead_created: Users,
+    business_created: Users,
     call_made: Phone,
-    status_changed: Activity,
-    agent_action: Bot,
+    lead_status_changed: Activity,
+    agent_task_started: Bot,
+    agent_task_completed: Bot,
+    contact_created: Users,
   };
-  const Icon = typeIcons[activity.type] || Activity;
+  const Icon = typeIcons[activity.action] || Activity;
+
+  const getDescription = () => {
+    const meta = activity.metadata as Record<string, unknown> | null;
+    switch (activity.action) {
+      case "business_discovered":
+        return `Discovered business: ${meta?.businessName || "Unknown"}`;
+      case "business_created":
+        return `Business created: ${meta?.businessName || "Unknown"}`;
+      case "lead_created":
+        return `New lead created`;
+      case "lead_status_changed":
+        return `Lead status: ${meta?.oldStatus} → ${meta?.newStatus}`;
+      case "contact_created":
+        return `Contact created: ${meta?.contactName || "Unknown"}`;
+      case "agent_task_started":
+        return `Agent task started: ${meta?.taskType || "Unknown"}`;
+      case "agent_task_completed":
+        return `Agent task completed`;
+      case "online_presence_checked":
+        return `Online presence verified (score: ${meta?.score || 0})`;
+      case "contact_extracted":
+        return `Contact extracted: ${meta?.contactName || "Unknown"}`;
+      default:
+        return activity.action.replace(/_/g, " ");
+    }
+  };
 
   return (
     <div className="flex items-start gap-3 py-3 border-b last:border-0">
@@ -159,7 +186,7 @@ function RecentActivityItem({ activity }: { activity: ActivityType }) {
         <Icon className="h-4 w-4 text-muted-foreground" />
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-sm">{activity.description}</p>
+        <p className="text-sm">{getDescription()}</p>
         <p className="text-xs text-muted-foreground">
           {activity.createdAt
             ? new Date(activity.createdAt).toLocaleString()
@@ -179,15 +206,15 @@ export default function Dashboard() {
     queryKey: ["/api/agents"],
   });
 
-  const { data: activities, isLoading: activitiesLoading } = useQuery<ActivityType[]>({
-    queryKey: ["/api/activities"],
+  const { data: activities, isLoading: activitiesLoading } = useQuery<ActivityLog[]>({
+    queryKey: ["/api/activity-logs"],
   });
 
   const { data: analytics } = useQuery<{
     totalLeads: number;
     newLeadsToday: number;
     qualifiedLeads: number;
-    wonLeads: number;
+    closedLeads: number;
     conversionRate: number;
     callsMade: number;
   }>({

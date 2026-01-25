@@ -4,52 +4,158 @@ import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
 // ============================================================
-// USERS
+// ORGANIZATION
+// ============================================================
+export const organizations = pgTable("organizations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  industry: text("industry"),
+  timezone: text("timezone").default("Pacific/Honolulu"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const insertOrganizationSchema = createInsertSchema(organizations).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertOrganization = z.infer<typeof insertOrganizationSchema>;
+export type Organization = typeof organizations.$inferSelect;
+
+// ============================================================
+// ROLE
+// ============================================================
+export const roleNameEnum = ["admin", "sales", "viewer"] as const;
+export type RoleName = typeof roleNameEnum[number];
+
+export const roles = pgTable("roles", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  permissions: jsonb("permissions"),
+});
+
+export const insertRoleSchema = createInsertSchema(roles).omit({
+  id: true,
+});
+
+export type InsertRole = z.infer<typeof insertRoleSchema>;
+export type Role = typeof roles.$inferSelect;
+
+// ============================================================
+// USER
 // ============================================================
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  username: text("username").notNull().unique(),
-  password: text("password").notNull(),
-  role: text("role").notNull().default("sales"),
+  organizationId: varchar("organization_id"),
+  email: text("email").notNull().unique(),
+  hashedPassword: text("hashed_password").notNull(),
+  fullName: text("full_name").notNull(),
+  roleId: varchar("role_id"),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
 });
 
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
-  role: true,
+export const insertUserSchema = createInsertSchema(users).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
 });
 
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
 
 // ============================================================
-// LEADS
+// AI AGENTS
 // ============================================================
-export const leadStatusEnum = ["new", "contacted", "qualified", "proposal", "negotiation", "won", "lost"] as const;
-export type LeadStatus = typeof leadStatusEnum[number];
+export const agentTypeEnum = ["crawler", "verifier", "contact", "caller", "reporter", "form_agent"] as const;
+export type AgentType = typeof agentTypeEnum[number];
 
-export const leadSourceEnum = ["google_maps", "yelp", "directory", "registry", "web_form", "api", "manual"] as const;
-export type LeadSource = typeof leadSourceEnum[number];
+export const agentStatusEnum = ["active", "paused", "error"] as const;
+export type AgentStatus = typeof agentStatusEnum[number];
+
+export const agents = pgTable("agents", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  type: text("type").notNull(),
+  name: text("name").notNull(),
+  status: text("status").notNull().default("paused"),
+  version: text("version").default("1.0.0"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertAgentSchema = createInsertSchema(agents).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertAgent = z.infer<typeof insertAgentSchema>;
+export type Agent = typeof agents.$inferSelect;
+
+// ============================================================
+// AGENT TASK
+// ============================================================
+export const taskStatusEnum = ["pending", "running", "completed", "failed"] as const;
+export type TaskStatus = typeof taskStatusEnum[number];
+
+export const agentTasks = pgTable("agent_tasks", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  agentId: varchar("agent_id").notNull(),
+  taskType: text("task_type").notNull(),
+  payload: jsonb("payload"),
+  status: text("status").notNull().default("pending"),
+  startedAt: timestamp("started_at"),
+  completedAt: timestamp("completed_at"),
+});
+
+export const insertAgentTaskSchema = createInsertSchema(agentTasks).omit({
+  id: true,
+});
+
+export type InsertAgentTask = z.infer<typeof insertAgentTaskSchema>;
+export type AgentTask = typeof agentTasks.$inferSelect;
+
+// ============================================================
+// BUSINESS
+// ============================================================
+export const businessSourceEnum = ["google_maps", "yelp", "registry", "directory", "web_form", "api", "manual"] as const;
+export type BusinessSource = typeof businessSourceEnum[number];
+
+export const businesses = pgTable("businesses", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  industry: text("industry"),
+  address: text("address"),
+  city: text("city"),
+  state: text("state"),
+  zip: text("zip"),
+  country: text("country").default("USA"),
+  source: text("source").notNull().default("manual"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertBusinessSchema = createInsertSchema(businesses).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertBusiness = z.infer<typeof insertBusinessSchema>;
+export type Business = typeof businesses.$inferSelect;
+
+// ============================================================
+// LEAD
+// ============================================================
+export const leadStatusEnum = ["new", "verified", "contacted", "qualified", "closed"] as const;
+export type LeadStatus = typeof leadStatusEnum[number];
 
 export const leads = pgTable("leads", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  businessName: text("business_name").notNull(),
-  address: text("address"),
-  industry: text("industry"),
-  phone: text("phone"),
-  email: text("email"),
-  website: text("website"),
-  ownerName: text("owner_name"),
-  source: text("source").notNull().default("manual"),
-  sourceUrl: text("source_url"),
+  businessId: varchar("business_id").notNull(),
+  organizationId: varchar("organization_id"),
   status: text("status").notNull().default("new"),
-  confidenceScore: integer("confidence_score").default(0),
-  hasWebsite: boolean("has_website").default(false),
-  hasSocialMedia: boolean("has_social_media").default(false),
-  hasGoogleBusiness: boolean("has_google_business").default(false),
-  dncRisk: boolean("dnc_risk").default(false),
-  notes: text("notes"),
-  assignedAgentId: text("assigned_agent_id"),
+  score: integer("score").default(0),
+  assignedTo: varchar("assigned_to"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -64,82 +170,208 @@ export type InsertLead = z.infer<typeof insertLeadSchema>;
 export type Lead = typeof leads.$inferSelect;
 
 // ============================================================
-// AI AGENTS
+// ONLINE PRESENCE CHECK
 // ============================================================
-export const agentTypeEnum = ["crawler", "verifier", "contact_intel", "voice_caller", "reporter", "web_form"] as const;
-export type AgentType = typeof agentTypeEnum[number];
-
-export const agentStatusEnum = ["online", "offline", "busy", "error"] as const;
-export type AgentStatus = typeof agentStatusEnum[number];
-
-export const agents = pgTable("agents", {
-  id: varchar("id").primaryKey(),
-  name: text("name").notNull(),
-  type: text("type").notNull(),
-  status: text("status").notNull().default("offline"),
-  currentTask: text("current_task"),
-  leadsProcessed: integer("leads_processed").default(0),
-  successRate: integer("success_rate").default(0),
-  lastActive: timestamp("last_active"),
-  metadata: jsonb("metadata"),
-});
-
-export const insertAgentSchema = createInsertSchema(agents).omit({
-  lastActive: true,
-});
-
-export type InsertAgent = z.infer<typeof insertAgentSchema>;
-export type Agent = typeof agents.$inferSelect;
-
-// ============================================================
-// ACTIVITIES / AUDIT LOG
-// ============================================================
-export const activityTypeEnum = ["lead_created", "lead_updated", "call_made", "email_sent", "form_submitted", "status_changed", "agent_action"] as const;
-export type ActivityType = typeof activityTypeEnum[number];
-
-export const activities = pgTable("activities", {
+export const onlinePresenceChecks = pgTable("online_presence_checks", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  leadId: varchar("lead_id"),
-  agentId: varchar("agent_id"),
-  type: text("type").notNull(),
-  description: text("description").notNull(),
-  metadata: jsonb("metadata"),
+  businessId: varchar("business_id").notNull(),
+  websiteFound: boolean("website_found").default(false),
+  domainChecked: text("domain_checked"),
+  googleBusinessFound: boolean("google_business_found").default(false),
+  socialPresence: boolean("social_presence").default(false),
+  confidenceScore: integer("confidence_score").default(0),
+  checkedAt: timestamp("checked_at").defaultNow(),
+});
+
+export const insertOnlinePresenceCheckSchema = createInsertSchema(onlinePresenceChecks).omit({
+  id: true,
+  checkedAt: true,
+});
+
+export type InsertOnlinePresenceCheck = z.infer<typeof insertOnlinePresenceCheckSchema>;
+export type OnlinePresenceCheck = typeof onlinePresenceChecks.$inferSelect;
+
+// ============================================================
+// CONTACT
+// ============================================================
+export const contacts = pgTable("contacts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  businessId: varchar("business_id").notNull(),
+  fullName: text("full_name").notNull(),
+  role: text("role"),
+  phone: text("phone"),
+  email: text("email"),
+  source: text("source"),
+  isDnc: boolean("is_dnc").default(false),
+  verified: boolean("verified").default(false),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
-export const insertActivitySchema = createInsertSchema(activities).omit({
+export const insertContactSchema = createInsertSchema(contacts).omit({
   id: true,
   createdAt: true,
 });
 
-export type InsertActivity = z.infer<typeof insertActivitySchema>;
-export type Activity = typeof activities.$inferSelect;
+export type InsertContact = z.infer<typeof insertContactSchema>;
+export type Contact = typeof contacts.$inferSelect;
 
 // ============================================================
-// CALL LOGS (Voice Agent)
+// CALL
 // ============================================================
-export const callOutcomeEnum = ["interested", "not_interested", "callback", "no_answer", "voicemail", "wrong_number"] as const;
-export type CallOutcome = typeof callOutcomeEnum[number];
+export const callStatusEnum = ["completed", "failed", "no_answer"] as const;
+export type CallStatus = typeof callStatusEnum[number];
 
-export const callLogs = pgTable("call_logs", {
+export const calls = pgTable("calls", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   leadId: varchar("lead_id").notNull(),
-  agentId: varchar("agent_id").notNull(),
-  duration: integer("duration").default(0),
-  outcome: text("outcome"),
-  sentiment: text("sentiment"),
+  contactId: varchar("contact_id"),
+  agentId: varchar("agent_id"),
+  callStatus: text("call_status").notNull().default("completed"),
+  callStart: timestamp("call_start"),
+  callEnd: timestamp("call_end"),
+  recordingUrl: text("recording_url"),
+});
+
+export const insertCallSchema = createInsertSchema(calls).omit({
+  id: true,
+});
+
+export type InsertCall = z.infer<typeof insertCallSchema>;
+export type Call = typeof calls.$inferSelect;
+
+// ============================================================
+// CALL TRANSCRIPT
+// ============================================================
+export const sentimentEnum = ["positive", "neutral", "negative"] as const;
+export type Sentiment = typeof sentimentEnum[number];
+
+export const callTranscripts = pgTable("call_transcripts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  callId: varchar("call_id").notNull(),
   transcript: text("transcript"),
-  notes: text("notes"),
+  sentiment: text("sentiment"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
-export const insertCallLogSchema = createInsertSchema(callLogs).omit({
+export const insertCallTranscriptSchema = createInsertSchema(callTranscripts).omit({
   id: true,
   createdAt: true,
 });
 
-export type InsertCallLog = z.infer<typeof insertCallLogSchema>;
-export type CallLog = typeof callLogs.$inferSelect;
+export type InsertCallTranscript = z.infer<typeof insertCallTranscriptSchema>;
+export type CallTranscript = typeof callTranscripts.$inferSelect;
+
+// ============================================================
+// CALL OUTCOME
+// ============================================================
+export const callOutcomeEnum = ["interested", "not_interested", "callback"] as const;
+export type CallOutcomeType = typeof callOutcomeEnum[number];
+
+export const callOutcomes = pgTable("call_outcomes", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  callId: varchar("call_id").notNull(),
+  outcome: text("outcome").notNull(),
+  notes: text("notes"),
+  nextAction: text("next_action"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertCallOutcomeSchema = createInsertSchema(callOutcomes).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertCallOutcome = z.infer<typeof insertCallOutcomeSchema>;
+export type CallOutcome = typeof callOutcomes.$inferSelect;
+
+// ============================================================
+// WEB FORM SUBMISSION
+// ============================================================
+export const webFormSubmissions = pgTable("web_form_submissions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  leadId: varchar("lead_id").notNull(),
+  endpoint: text("endpoint").notNull(),
+  payload: jsonb("payload"),
+  responseStatus: integer("response_status"),
+  submittedAt: timestamp("submitted_at").defaultNow(),
+});
+
+export const insertWebFormSubmissionSchema = createInsertSchema(webFormSubmissions).omit({
+  id: true,
+  submittedAt: true,
+});
+
+export type InsertWebFormSubmission = z.infer<typeof insertWebFormSubmissionSchema>;
+export type WebFormSubmission = typeof webFormSubmissions.$inferSelect;
+
+// ============================================================
+// MEETING
+// ============================================================
+export const meetingStatusEnum = ["scheduled", "completed", "cancelled"] as const;
+export type MeetingStatus = typeof meetingStatusEnum[number];
+
+export const meetings = pgTable("meetings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  leadId: varchar("lead_id").notNull(),
+  scheduledAt: timestamp("scheduled_at").notNull(),
+  meetingLink: text("meeting_link"),
+  status: text("status").notNull().default("scheduled"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertMeetingSchema = createInsertSchema(meetings).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertMeeting = z.infer<typeof insertMeetingSchema>;
+export type Meeting = typeof meetings.$inferSelect;
+
+// ============================================================
+// ACTIVITY LOG
+// ============================================================
+export const actorTypeEnum = ["agent", "user"] as const;
+export type ActorType = typeof actorTypeEnum[number];
+
+export const activityLogs = pgTable("activity_logs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  leadId: varchar("lead_id"),
+  actorType: text("actor_type").notNull(),
+  actorId: varchar("actor_id"),
+  action: text("action").notNull(),
+  metadata: jsonb("metadata"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertActivityLogSchema = createInsertSchema(activityLogs).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertActivityLog = z.infer<typeof insertActivityLogSchema>;
+export type ActivityLog = typeof activityLogs.$inferSelect;
+
+// ============================================================
+// AUDIT LOG
+// ============================================================
+export const auditLogs = pgTable("audit_logs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  entityType: text("entity_type").notNull(),
+  entityId: varchar("entity_id").notNull(),
+  action: text("action").notNull(),
+  before: jsonb("before"),
+  after: jsonb("after"),
+  performedBy: varchar("performed_by"),
+  performedAt: timestamp("performed_at").defaultNow(),
+});
+
+export const insertAuditLogSchema = createInsertSchema(auditLogs).omit({
+  id: true,
+  performedAt: true,
+});
+
+export type InsertAuditLog = z.infer<typeof insertAuditLogSchema>;
+export type AuditLog = typeof auditLogs.$inferSelect;
 
 // ============================================================
 // EXTERNAL CRM SYNC (Edify API)
@@ -187,7 +419,7 @@ export const analyticsSnapshots = pgTable("analytics_snapshots", {
   totalLeads: integer("total_leads").default(0),
   newLeadsToday: integer("new_leads_today").default(0),
   qualifiedLeads: integer("qualified_leads").default(0),
-  wonLeads: integer("won_leads").default(0),
+  closedLeads: integer("closed_leads").default(0),
   conversionRate: integer("conversion_rate").default(0),
   callsMade: integer("calls_made").default(0),
   avgCallDuration: integer("avg_call_duration").default(0),
@@ -202,12 +434,10 @@ export type AnalyticsSnapshot = typeof analyticsSnapshots.$inferSelect;
 // ============================================================
 export const pipelineStages = [
   { id: "new", label: "New Leads", color: "blue" },
+  { id: "verified", label: "Verified", color: "cyan" },
   { id: "contacted", label: "Contacted", color: "yellow" },
   { id: "qualified", label: "Qualified", color: "purple" },
-  { id: "proposal", label: "Proposal", color: "orange" },
-  { id: "negotiation", label: "Negotiation", color: "pink" },
-  { id: "won", label: "Won", color: "green" },
-  { id: "lost", label: "Lost", color: "red" },
+  { id: "closed", label: "Closed", color: "green" },
 ] as const;
 
 // ============================================================
@@ -216,44 +446,60 @@ export const pipelineStages = [
 export const agentDefinitions = [
   {
     id: "crawler-agent",
-    name: "Web Crawler Agent",
+    name: "Crawler Agent",
     type: "crawler" as AgentType,
-    description: "Discovers small businesses in Hawaii from Google Maps, Yelp, and directories",
+    description: "Discovers businesses from Google Maps, Yelp, registries. Creates Business and Lead records.",
     icon: "Globe",
   },
   {
     id: "verifier-agent",
     name: "Verification Agent",
     type: "verifier" as AgentType,
-    description: "Verifies online presence, checks domains, social media, and Google Business",
+    description: "Performs Online Presence Checks and updates Lead status to verified.",
     icon: "Shield",
   },
   {
-    id: "contact-intel-agent",
-    name: "Contact Intelligence Agent",
-    type: "contact_intel" as AgentType,
-    description: "Extracts and enriches contact information from public sources",
+    id: "contact-agent",
+    name: "Contact Agent",
+    type: "contact" as AgentType,
+    description: "Extracts and creates Contact records for businesses.",
     icon: "UserSearch",
   },
   {
-    id: "voice-caller-agent",
-    name: "AI Voice Caller Agent",
-    type: "voice_caller" as AgentType,
-    description: "Makes AI-powered calls to qualified leads with TCPA compliance",
+    id: "caller-agent",
+    name: "Caller Agent",
+    type: "caller" as AgentType,
+    description: "Makes AI-powered calls. Creates Call, CallTranscript, and CallOutcome records.",
     icon: "Phone",
   },
   {
     id: "reporter-agent",
-    name: "CRM Reporter Agent",
+    name: "Reporting Agent",
     type: "reporter" as AgentType,
-    description: "Generates reports, dashboards, and conversion analytics",
+    description: "Generates Activity Logs and updates Lead status based on outcomes.",
     icon: "BarChart3",
   },
   {
-    id: "web-form-agent",
+    id: "form-agent",
     name: "Web Form Agent",
-    type: "web_form" as AgentType,
-    description: "Submits inquiries via contact forms and tracks responses",
+    type: "form_agent" as AgentType,
+    description: "Submits Web Form Submissions to business contact pages.",
     icon: "FileText",
   },
 ] as const;
+
+// ============================================================
+// LEGACY COMPATIBILITY TYPES
+// ============================================================
+export const leadSourceEnum = businessSourceEnum;
+export type LeadSource = BusinessSource;
+
+export type Activity = ActivityLog;
+export type InsertActivity = InsertActivityLog;
+export const insertActivitySchema = insertActivityLogSchema;
+export const activities = activityLogs;
+
+export type CallLog = Call;
+export type InsertCallLog = InsertCall;
+export const insertCallLogSchema = insertCallSchema;
+export const callLogs = calls;

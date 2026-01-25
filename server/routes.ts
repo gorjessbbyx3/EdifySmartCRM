@@ -1,69 +1,161 @@
 import type { Express } from "express";
-import { createServer, type Server } from "http";
+import type { Server } from "http";
 import { storage } from "./storage";
-import { insertLeadSchema, insertActivitySchema, insertCallLogSchema, insertAgentSchema, leadStatusEnum, leadSourceEnum, agentStatusEnum } from "@shared/schema";
+import { 
+  insertLeadSchema, insertBusinessSchema, insertContactSchema, 
+  insertCallSchema, insertCallTranscriptSchema, insertCallOutcomeSchema,
+  insertWebFormSubmissionSchema, insertMeetingSchema, insertActivityLogSchema,
+  insertAgentSchema, insertAgentTaskSchema,
+  leadStatusEnum, agentStatusEnum, businessSourceEnum 
+} from "@shared/schema";
 import { z } from "zod";
 
-const updateLeadSchema = z.object({
-  businessName: z.string().optional(),
-  address: z.string().optional(),
+const updateBusinessSchema = z.object({
+  name: z.string().optional(),
   industry: z.string().optional(),
-  phone: z.string().optional(),
-  email: z.string().email().optional().nullable(),
-  website: z.string().url().optional().nullable(),
-  ownerName: z.string().optional(),
-  source: z.enum(leadSourceEnum).optional(),
-  sourceUrl: z.string().optional(),
+  address: z.string().optional(),
+  city: z.string().optional(),
+  state: z.string().optional(),
+  zip: z.string().optional(),
+  country: z.string().optional(),
+  source: z.enum(businessSourceEnum).optional(),
+});
+
+const updateLeadSchema = z.object({
+  businessId: z.string().optional(),
+  organizationId: z.string().optional(),
   status: z.enum(leadStatusEnum).optional(),
-  confidenceScore: z.number().min(0).max(100).optional(),
-  hasWebsite: z.boolean().optional(),
-  hasSocialMedia: z.boolean().optional(),
-  hasGoogleBusiness: z.boolean().optional(),
-  dncRisk: z.boolean().optional(),
-  notes: z.string().optional(),
-  assignedAgentId: z.string().optional(),
+  score: z.number().min(0).max(100).optional(),
+  assignedTo: z.string().optional().nullable(),
 });
 
 const updateAgentSchema = z.object({
   name: z.string().optional(),
   type: z.string().optional(),
   status: z.enum(agentStatusEnum).optional(),
-  currentTask: z.string().optional().nullable(),
-  leadsProcessed: z.number().optional(),
-  successRate: z.number().min(0).max(100).optional(),
-  metadata: z.any().optional(),
+  version: z.string().optional(),
 });
 
 const EDIFY_API_BASE = "https://edifylimited.tech";
 
 async function fetchFromEdifyAPI(endpoint: string) {
-  const apiKey = process.env.AGENT_API_KEY;
-  if (!apiKey) {
-    throw new Error("AGENT_API_KEY not configured");
+  try {
+    const apiKey = process.env.AGENT_API_KEY;
+    const response = await fetch(`${EDIFY_API_BASE}${endpoint}`, {
+      headers: {
+        "Authorization": `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+    });
+    if (!response.ok) {
+      throw new Error(`API error: ${response.status}`);
+    }
+    return await response.json();
+  } catch (error) {
+    console.error(`Edify API error for ${endpoint}:`, error);
+    throw error;
   }
-
-  const response = await fetch(`${EDIFY_API_BASE}${endpoint}`, {
-    headers: {
-      "X-Edify-Api-Key": apiKey,
-    },
-  });
-
-  if (!response.ok) {
-    throw new Error(`Edify API error: ${response.status} ${response.statusText}`);
-  }
-
-  return response.json();
 }
 
-export async function registerRoutes(httpServer: Server, app: Express): Promise<Server> {
+export async function registerRoutes(server: Server, app: Express): Promise<void> {
+  
   // ============================================================
-  // LEADS ENDPOINTS
+  // BUSINESS ENDPOINTS
+  // ============================================================
+  
+  app.get("/api/businesses", async (req, res) => {
+    try {
+      const businesses = await storage.getAllBusinesses();
+      res.json(businesses);
+    } catch (error) {
+      console.error("Error fetching businesses:", error);
+      res.status(500).json({ error: "Failed to fetch businesses" });
+    }
+  });
+
+  app.get("/api/businesses/:id", async (req, res) => {
+    try {
+      const business = await storage.getBusiness(req.params.id);
+      if (!business) {
+        return res.status(404).json({ error: "Business not found" });
+      }
+      res.json(business);
+    } catch (error) {
+      console.error("Error fetching business:", error);
+      res.status(500).json({ error: "Failed to fetch business" });
+    }
+  });
+
+  app.post("/api/businesses", async (req, res) => {
+    try {
+      const parsed = insertBusinessSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid business data", details: parsed.error.errors });
+      }
+
+      const business = await storage.createBusiness(parsed.data);
+      
+      await storage.createActivityLog({
+        actorType: "user",
+        actorId: null,
+        action: "business_created",
+        metadata: { businessName: business.name },
+      });
+
+      res.status(201).json(business);
+    } catch (error) {
+      console.error("Error creating business:", error);
+      res.status(500).json({ error: "Failed to create business" });
+    }
+  });
+
+  app.patch("/api/businesses/:id", async (req, res) => {
+    try {
+      const parsed = updateBusinessSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid business data", details: parsed.error.errors });
+      }
+
+      const updated = await storage.updateBusiness(req.params.id, parsed.data);
+      if (!updated) {
+        return res.status(404).json({ error: "Business not found" });
+      }
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating business:", error);
+      res.status(500).json({ error: "Failed to update business" });
+    }
+  });
+
+  app.delete("/api/businesses/:id", async (req, res) => {
+    try {
+      const success = await storage.deleteBusiness(req.params.id);
+      if (!success) {
+        return res.status(404).json({ error: "Business not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting business:", error);
+      res.status(500).json({ error: "Failed to delete business" });
+    }
+  });
+
+  // ============================================================
+  // LEAD ENDPOINTS
   // ============================================================
 
   app.get("/api/leads", async (req, res) => {
     try {
       const leads = await storage.getAllLeads();
-      res.json(leads);
+      const businesses = await storage.getAllBusinesses();
+      const businessMap = new Map(businesses.map(b => [b.id, b]));
+      
+      const enrichedLeads = leads.map(lead => ({
+        ...lead,
+        business: businessMap.get(lead.businessId) || null,
+      }));
+      
+      res.json(enrichedLeads);
     } catch (error) {
       console.error("Error fetching leads:", error);
       res.status(500).json({ error: "Failed to fetch leads" });
@@ -76,7 +168,12 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       if (!lead) {
         return res.status(404).json({ error: "Lead not found" });
       }
-      res.json(lead);
+      
+      const business = await storage.getBusiness(lead.businessId);
+      const contacts = await storage.getContactsByBusiness(lead.businessId);
+      const onlinePresence = await storage.getOnlinePresenceByBusiness(lead.businessId);
+      
+      res.json({ ...lead, business, contacts, onlinePresence });
     } catch (error) {
       console.error("Error fetching lead:", error);
       res.status(500).json({ error: "Failed to fetch lead" });
@@ -85,19 +182,37 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   app.post("/api/leads", async (req, res) => {
     try {
-      const parsed = insertLeadSchema.safeParse(req.body);
+      const { business: businessData, ...leadData } = req.body;
+      
+      let businessId = leadData.businessId;
+      
+      if (businessData && !businessId) {
+        const parsedBusiness = insertBusinessSchema.safeParse(businessData);
+        if (!parsedBusiness.success) {
+          return res.status(400).json({ error: "Invalid business data", details: parsedBusiness.error.errors });
+        }
+        const business = await storage.createBusiness(parsedBusiness.data);
+        businessId = business.id;
+      }
+      
+      if (!businessId) {
+        return res.status(400).json({ error: "businessId or business data is required" });
+      }
+      
+      const leadPayload = { ...leadData, businessId };
+      const parsed = insertLeadSchema.safeParse(leadPayload);
       if (!parsed.success) {
         return res.status(400).json({ error: "Invalid lead data", details: parsed.error.errors });
       }
 
       const lead = await storage.createLead(parsed.data);
-
-      await storage.createActivity({
-        type: "lead_created",
-        description: `New lead created: ${lead.businessName}`,
+      
+      await storage.createActivityLog({
+        actorType: "user",
+        actorId: null,
         leadId: lead.id,
-        agentId: null,
-        metadata: null,
+        action: "lead_created",
+        metadata: { businessId },
       });
 
       res.status(201).json(lead);
@@ -122,11 +237,11 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const updated = await storage.updateLead(req.params.id, parsed.data);
 
       if (parsed.data.status && parsed.data.status !== existing.status) {
-        await storage.createActivity({
-          type: "status_changed",
-          description: `Lead status changed to ${parsed.data.status}: ${existing.businessName}`,
+        await storage.createActivityLog({
+          actorType: "user",
+          actorId: null,
           leadId: req.params.id,
-          agentId: null,
+          action: "lead_status_changed",
           metadata: { oldStatus: existing.status, newStatus: parsed.data.status },
         });
       }
@@ -152,7 +267,67 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   });
 
   // ============================================================
-  // AGENTS ENDPOINTS
+  // CONTACT ENDPOINTS
+  // ============================================================
+
+  app.get("/api/contacts", async (req, res) => {
+    try {
+      const contacts = await storage.getAllContacts();
+      res.json(contacts);
+    } catch (error) {
+      console.error("Error fetching contacts:", error);
+      res.status(500).json({ error: "Failed to fetch contacts" });
+    }
+  });
+
+  app.get("/api/businesses/:businessId/contacts", async (req, res) => {
+    try {
+      const contacts = await storage.getContactsByBusiness(req.params.businessId);
+      res.json(contacts);
+    } catch (error) {
+      console.error("Error fetching contacts:", error);
+      res.status(500).json({ error: "Failed to fetch contacts" });
+    }
+  });
+
+  app.post("/api/contacts", async (req, res) => {
+    try {
+      const parsed = insertContactSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid contact data", details: parsed.error.errors });
+      }
+
+      const contact = await storage.createContact(parsed.data);
+      
+      await storage.createActivityLog({
+        actorType: "agent",
+        actorId: "contact-agent",
+        action: "contact_created",
+        metadata: { contactName: contact.fullName, businessId: contact.businessId },
+      });
+
+      res.status(201).json(contact);
+    } catch (error) {
+      console.error("Error creating contact:", error);
+      res.status(500).json({ error: "Failed to create contact" });
+    }
+  });
+
+  app.delete("/api/contacts/:id", async (req, res) => {
+    try {
+      const success = await storage.deleteContact(req.params.id);
+      if (!success) {
+        return res.status(404).json({ error: "Contact not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting contact:", error);
+      res.status(500).json({ error: "Failed to delete contact" });
+    }
+  });
+
+  // ============================================================
+  // AGENT ENDPOINTS
   // ============================================================
 
   app.get("/api/agents", async (req, res) => {
@@ -171,7 +346,9 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       if (!agent) {
         return res.status(404).json({ error: "Agent not found" });
       }
-      res.json(agent);
+      
+      const tasks = await storage.getAgentTasksByAgent(req.params.id);
+      res.json({ ...agent, tasks });
     } catch (error) {
       console.error("Error fetching agent:", error);
       res.status(500).json({ error: "Failed to fetch agent" });
@@ -190,12 +367,11 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         return res.status(404).json({ error: "Agent not found" });
       }
 
-      await storage.createActivity({
-        type: "agent_action",
-        description: `Agent ${updated.name} status changed to ${updated.status}`,
-        agentId: updated.id,
-        leadId: null,
-        metadata: null,
+      await storage.createActivityLog({
+        actorType: "user",
+        actorId: null,
+        action: "agent_status_changed",
+        metadata: { agentId: updated.id, status: updated.status },
       });
 
       res.json(updated);
@@ -240,38 +416,40 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         return res.status(404).json({ error: "Agent not found" });
       }
 
-      const updated = await storage.updateAgent(req.params.id, {
-        status: "busy",
-        currentTask: `Processing leads - started at ${new Date().toLocaleTimeString()}`,
+      const updated = await storage.updateAgent(req.params.id, { status: "active" });
+      
+      const task = await storage.createAgentTask({
+        agentId: req.params.id,
+        taskType: `${agent.type}_run`,
+        payload: req.body.payload || {},
+        status: "running",
+        startedAt: new Date(),
+        completedAt: null,
       });
 
-      await storage.createActivity({
-        type: "agent_action",
-        description: `Agent ${agent.name} started processing leads`,
-        agentId: agent.id,
-        leadId: null,
-        metadata: null,
+      await storage.createActivityLog({
+        actorType: "agent",
+        actorId: agent.id,
+        action: "agent_task_started",
+        metadata: { taskId: task.id, taskType: task.taskType },
       });
 
       setTimeout(async () => {
-        const leadsProcessed = Math.floor(Math.random() * 10) + 5;
-        await storage.updateAgent(req.params.id, {
-          status: "online",
-          currentTask: null,
-          leadsProcessed: (agent.leadsProcessed || 0) + leadsProcessed,
-          successRate: Math.min(100, (agent.successRate || 0) + Math.floor(Math.random() * 5)),
+        await storage.updateAgentTask(task.id, { 
+          status: "completed", 
+          completedAt: new Date() 
         });
-
-        await storage.createActivity({
-          type: "agent_action",
-          description: `Agent ${agent.name} completed processing ${leadsProcessed} leads`,
-          agentId: agent.id,
-          leadId: null,
-          metadata: { leadsProcessed },
+        await storage.updateAgent(req.params.id, { status: "paused" });
+        
+        await storage.createActivityLog({
+          actorType: "agent",
+          actorId: agent.id,
+          action: "agent_task_completed",
+          metadata: { taskId: task.id },
         });
       }, 5000);
 
-      res.json(updated);
+      res.json({ ...updated, currentTask: task });
     } catch (error) {
       console.error("Error running agent:", error);
       res.status(500).json({ error: "Failed to run agent" });
@@ -279,95 +457,226 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   });
 
   // ============================================================
-  // ACTIVITIES ENDPOINTS
+  // AGENT TASKS ENDPOINTS
   // ============================================================
 
-  app.get("/api/activities", async (req, res) => {
+  app.get("/api/agent-tasks", async (req, res) => {
     try {
-      const activities = await storage.getAllActivities();
-      res.json(activities);
+      const tasks = await storage.getAllAgentTasks();
+      res.json(tasks);
     } catch (error) {
-      console.error("Error fetching activities:", error);
-      res.status(500).json({ error: "Failed to fetch activities" });
+      console.error("Error fetching agent tasks:", error);
+      res.status(500).json({ error: "Failed to fetch agent tasks" });
     }
   });
 
-  app.post("/api/activities", async (req, res) => {
+  // ============================================================
+  // CALL ENDPOINTS
+  // ============================================================
+
+  app.get("/api/calls", async (req, res) => {
     try {
-      const parsed = insertActivitySchema.safeParse(req.body);
+      const calls = await storage.getAllCalls();
+      res.json(calls);
+    } catch (error) {
+      console.error("Error fetching calls:", error);
+      res.status(500).json({ error: "Failed to fetch calls" });
+    }
+  });
+
+  app.get("/api/leads/:leadId/calls", async (req, res) => {
+    try {
+      const calls = await storage.getCallsByLead(req.params.leadId);
+      res.json(calls);
+    } catch (error) {
+      console.error("Error fetching calls:", error);
+      res.status(500).json({ error: "Failed to fetch calls" });
+    }
+  });
+
+  app.post("/api/calls", async (req, res) => {
+    try {
+      const parsed = insertCallSchema.safeParse(req.body);
       if (!parsed.success) {
-        return res.status(400).json({ error: "Invalid activity data" });
+        return res.status(400).json({ error: "Invalid call data", details: parsed.error.errors });
       }
 
-      const activity = await storage.createActivity(parsed.data);
-      res.status(201).json(activity);
-    } catch (error) {
-      console.error("Error creating activity:", error);
-      res.status(500).json({ error: "Failed to create activity" });
-    }
-  });
+      const call = await storage.createCall(parsed.data);
 
-  app.delete("/api/activities/:id", async (req, res) => {
-    try {
-      const success = await storage.deleteActivity(req.params.id);
-      if (!success) {
-        return res.status(404).json({ error: "Activity not found" });
-      }
-      res.json({ success: true });
-    } catch (error) {
-      console.error("Error deleting activity:", error);
-      res.status(500).json({ error: "Failed to delete activity" });
-    }
-  });
-
-  // ============================================================
-  // CALL LOGS ENDPOINTS
-  // ============================================================
-
-  app.get("/api/call-logs", async (req, res) => {
-    try {
-      const callLogs = await storage.getAllCallLogs();
-      res.json(callLogs);
-    } catch (error) {
-      console.error("Error fetching call logs:", error);
-      res.status(500).json({ error: "Failed to fetch call logs" });
-    }
-  });
-
-  app.post("/api/call-logs", async (req, res) => {
-    try {
-      const parsed = insertCallLogSchema.safeParse(req.body);
-      if (!parsed.success) {
-        return res.status(400).json({ error: "Invalid call log data" });
-      }
-
-      const callLog = await storage.createCallLog(parsed.data);
-
-      await storage.createActivity({
-        type: "call_made",
-        description: `Call made with outcome: ${callLog.outcome || "unknown"}`,
-        leadId: callLog.leadId,
-        agentId: callLog.agentId,
-        metadata: { duration: callLog.duration, sentiment: callLog.sentiment },
+      await storage.createActivityLog({
+        actorType: "agent",
+        actorId: call.agentId || "caller-agent",
+        leadId: call.leadId,
+        action: "call_made",
+        metadata: { callId: call.id, status: call.callStatus },
       });
 
-      res.status(201).json(callLog);
+      res.status(201).json(call);
     } catch (error) {
-      console.error("Error creating call log:", error);
-      res.status(500).json({ error: "Failed to create call log" });
+      console.error("Error creating call:", error);
+      res.status(500).json({ error: "Failed to create call" });
     }
   });
 
-  app.delete("/api/call-logs/:id", async (req, res) => {
+  app.post("/api/calls/:callId/transcript", async (req, res) => {
     try {
-      const success = await storage.deleteCallLog(req.params.id);
+      const parsed = insertCallTranscriptSchema.safeParse({ ...req.body, callId: req.params.callId });
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid transcript data", details: parsed.error.errors });
+      }
+
+      const transcript = await storage.createCallTranscript(parsed.data);
+      res.status(201).json(transcript);
+    } catch (error) {
+      console.error("Error creating transcript:", error);
+      res.status(500).json({ error: "Failed to create transcript" });
+    }
+  });
+
+  app.post("/api/calls/:callId/outcome", async (req, res) => {
+    try {
+      const parsed = insertCallOutcomeSchema.safeParse({ ...req.body, callId: req.params.callId });
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid outcome data", details: parsed.error.errors });
+      }
+
+      const outcome = await storage.createCallOutcome(parsed.data);
+      res.status(201).json(outcome);
+    } catch (error) {
+      console.error("Error creating outcome:", error);
+      res.status(500).json({ error: "Failed to create outcome" });
+    }
+  });
+
+  // ============================================================
+  // WEB FORM SUBMISSION ENDPOINTS
+  // ============================================================
+
+  app.get("/api/web-form-submissions", async (req, res) => {
+    try {
+      const submissions = await storage.getAllWebFormSubmissions();
+      res.json(submissions);
+    } catch (error) {
+      console.error("Error fetching submissions:", error);
+      res.status(500).json({ error: "Failed to fetch submissions" });
+    }
+  });
+
+  app.post("/api/web-form-submissions", async (req, res) => {
+    try {
+      const parsed = insertWebFormSubmissionSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid submission data", details: parsed.error.errors });
+      }
+
+      const submission = await storage.createWebFormSubmission(parsed.data);
+
+      await storage.createActivityLog({
+        actorType: "agent",
+        actorId: "form-agent",
+        leadId: submission.leadId,
+        action: "web_form_submitted",
+        metadata: { endpoint: submission.endpoint, status: submission.responseStatus },
+      });
+
+      res.status(201).json(submission);
+    } catch (error) {
+      console.error("Error creating submission:", error);
+      res.status(500).json({ error: "Failed to create submission" });
+    }
+  });
+
+  // ============================================================
+  // MEETING ENDPOINTS
+  // ============================================================
+
+  app.get("/api/meetings", async (req, res) => {
+    try {
+      const meetings = await storage.getAllMeetings();
+      res.json(meetings);
+    } catch (error) {
+      console.error("Error fetching meetings:", error);
+      res.status(500).json({ error: "Failed to fetch meetings" });
+    }
+  });
+
+  app.post("/api/meetings", async (req, res) => {
+    try {
+      const parsed = insertMeetingSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid meeting data", details: parsed.error.errors });
+      }
+
+      const meeting = await storage.createMeeting(parsed.data);
+
+      await storage.createActivityLog({
+        actorType: "user",
+        actorId: null,
+        leadId: meeting.leadId,
+        action: "meeting_scheduled",
+        metadata: { meetingId: meeting.id, scheduledAt: meeting.scheduledAt },
+      });
+
+      res.status(201).json(meeting);
+    } catch (error) {
+      console.error("Error creating meeting:", error);
+      res.status(500).json({ error: "Failed to create meeting" });
+    }
+  });
+
+  // ============================================================
+  // ACTIVITY LOG ENDPOINTS
+  // ============================================================
+
+  app.get("/api/activity-logs", async (req, res) => {
+    try {
+      const logs = await storage.getAllActivityLogs();
+      res.json(logs);
+    } catch (error) {
+      console.error("Error fetching activity logs:", error);
+      res.status(500).json({ error: "Failed to fetch activity logs" });
+    }
+  });
+
+  app.post("/api/activity-logs", async (req, res) => {
+    try {
+      const parsed = insertActivityLogSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid activity log data", details: parsed.error.errors });
+      }
+
+      const log = await storage.createActivityLog(parsed.data);
+      res.status(201).json(log);
+    } catch (error) {
+      console.error("Error creating activity log:", error);
+      res.status(500).json({ error: "Failed to create activity log" });
+    }
+  });
+
+  app.delete("/api/activity-logs/:id", async (req, res) => {
+    try {
+      const success = await storage.deleteActivityLog(req.params.id);
       if (!success) {
-        return res.status(404).json({ error: "Call log not found" });
+        return res.status(404).json({ error: "Activity log not found" });
       }
       res.json({ success: true });
     } catch (error) {
-      console.error("Error deleting call log:", error);
-      res.status(500).json({ error: "Failed to delete call log" });
+      console.error("Error deleting activity log:", error);
+      res.status(500).json({ error: "Failed to delete activity log" });
+    }
+  });
+
+  // ============================================================
+  // AUDIT LOG ENDPOINTS
+  // ============================================================
+
+  app.get("/api/audit-logs", async (req, res) => {
+    try {
+      const logs = await storage.getAllAuditLogs();
+      res.json(logs);
+    } catch (error) {
+      console.error("Error fetching audit logs:", error);
+      res.status(500).json({ error: "Failed to fetch audit logs" });
     }
   });
 
@@ -409,6 +718,36 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
+  app.post("/api/external/sync/contacts", async (req, res) => {
+    try {
+      const externalContacts = await fetchFromEdifyAPI("/api/crm/contacts");
+      const synced = [];
+      
+      for (const contact of externalContacts) {
+        const savedContact = await storage.upsertExternalContact({
+          externalId: contact.id,
+          name: contact.name,
+          email: contact.email,
+          message: contact.message,
+          createdAt: contact.createdAt ? new Date(contact.createdAt) : null,
+        });
+        synced.push(savedContact);
+      }
+
+      await storage.createActivityLog({
+        actorType: "user",
+        actorId: null,
+        action: "external_contacts_synced",
+        metadata: { count: synced.length },
+      });
+
+      res.json({ synced: synced.length, contacts: synced });
+    } catch (error) {
+      console.error("Error syncing contacts:", error);
+      res.status(500).json({ error: "Failed to sync contacts from Edify API" });
+    }
+  });
+
   app.get("/api/external/conversations", async (req, res) => {
     try {
       const conversations = await storage.getAllExternalConversations();
@@ -419,110 +758,32 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
-  app.get("/api/external/analytics/stats", async (req, res) => {
+  app.post("/api/external/sync/conversations", async (req, res) => {
     try {
-      const stats = await fetchFromEdifyAPI("/api/crm/analytics/stats");
-      res.json(stats);
-    } catch (error) {
-      console.error("Error fetching external analytics:", error);
-      res.json([]);
-    }
-  });
-
-  app.post("/api/external/sync", async (req, res) => {
-    try {
-      let contactsCount = 0;
-      let conversationsCount = 0;
-
-      try {
-        const contacts = await fetchFromEdifyAPI("/api/crm/contacts");
-        if (Array.isArray(contacts)) {
-          for (const contact of contacts) {
-            await storage.upsertExternalContact({
-              externalId: contact.id,
-              name: contact.name,
-              email: contact.email,
-              message: contact.message,
-              createdAt: contact.createdAt ? new Date(contact.createdAt) : null,
-            });
-            contactsCount++;
-          }
-        }
-      } catch (e) {
-        console.error("Error syncing contacts:", e);
+      const externalConversations = await fetchFromEdifyAPI("/api/crm/conversations");
+      const synced = [];
+      
+      for (const conv of externalConversations) {
+        const savedConv = await storage.upsertExternalConversation({
+          externalId: conv.id,
+          title: conv.title,
+          messages: conv.messages,
+          createdAt: conv.createdAt ? new Date(conv.createdAt) : null,
+        });
+        synced.push(savedConv);
       }
 
-      try {
-        const conversations = await fetchFromEdifyAPI("/api/crm/conversations");
-        if (Array.isArray(conversations)) {
-          for (const conv of conversations) {
-            let messages = null;
-            try {
-              messages = await fetchFromEdifyAPI(`/api/crm/conversations/${conv.id}/messages`);
-            } catch (e) {
-              console.error(`Error fetching messages for conversation ${conv.id}:`, e);
-            }
-
-            await storage.upsertExternalConversation({
-              externalId: conv.id,
-              title: conv.title,
-              messages: messages,
-              createdAt: conv.createdAt ? new Date(conv.createdAt) : null,
-            });
-            conversationsCount++;
-          }
-        }
-      } catch (e) {
-        console.error("Error syncing conversations:", e);
-      }
-
-      await storage.createActivity({
-        type: "agent_action",
-        description: `Synced ${contactsCount} contacts and ${conversationsCount} conversations from Edify CRM`,
-        agentId: null,
-        leadId: null,
-        metadata: { contactsCount, conversationsCount },
+      await storage.createActivityLog({
+        actorType: "user",
+        actorId: null,
+        action: "external_conversations_synced",
+        metadata: { count: synced.length },
       });
 
-      res.json({ success: true, contactsCount, conversationsCount });
+      res.json({ synced: synced.length, conversations: synced });
     } catch (error) {
-      console.error("Error syncing external data:", error);
-      res.status(500).json({ error: "Failed to sync external data" });
+      console.error("Error syncing conversations:", error);
+      res.status(500).json({ error: "Failed to sync conversations from Edify API" });
     }
   });
-
-  app.post("/api/external/contacts/:id/import", async (req, res) => {
-    try {
-      const contact = await storage.getExternalContact(req.params.id);
-      if (!contact) {
-        return res.status(404).json({ error: "Contact not found" });
-      }
-
-      const nameParts = contact.name.split(" ");
-      const lead = await storage.createLead({
-        businessName: contact.name,
-        email: contact.email,
-        ownerName: contact.name,
-        source: "api",
-        status: "new",
-        notes: contact.message || undefined,
-        confidenceScore: 50,
-      });
-
-      await storage.createActivity({
-        type: "lead_created",
-        description: `Lead imported from external contact: ${contact.name}`,
-        leadId: lead.id,
-        agentId: null,
-        metadata: { externalContactId: contact.externalId },
-      });
-
-      res.json(lead);
-    } catch (error) {
-      console.error("Error importing contact:", error);
-      res.status(500).json({ error: "Failed to import contact" });
-    }
-  });
-
-  return httpServer;
 }
