@@ -445,7 +445,17 @@ export class MemStorage implements IStorage {
 
   async createBusiness(insertBusiness: InsertBusiness): Promise<Business> {
     const id = randomUUID();
-    const business: Business = { ...insertBusiness, id, createdAt: new Date() };
+    const business: Business = { 
+      ...insertBusiness, 
+      id, 
+      industry: insertBusiness.industry ?? null,
+      address: insertBusiness.address ?? null,
+      city: insertBusiness.city ?? null,
+      state: insertBusiness.state ?? null,
+      zip: insertBusiness.zip ?? null,
+      country: insertBusiness.country ?? "USA",
+      createdAt: new Date() 
+    };
     this.businesses.set(id, business);
     return business;
   }
@@ -453,7 +463,16 @@ export class MemStorage implements IStorage {
   async updateBusiness(id: string, data: Partial<InsertBusiness>): Promise<Business | undefined> {
     const existing = this.businesses.get(id);
     if (!existing) return undefined;
-    const updated: Business = { ...existing, ...data };
+    const updated: Business = { 
+      ...existing, 
+      ...data,
+      industry: data.industry !== undefined ? data.industry : existing.industry,
+      address: data.address !== undefined ? data.address : existing.address,
+      city: data.city !== undefined ? data.city : existing.city,
+      state: data.state !== undefined ? data.state : existing.state,
+      zip: data.zip !== undefined ? data.zip : existing.zip,
+      country: data.country !== undefined ? data.country : existing.country,
+    };
     this.businesses.set(id, updated);
     return updated;
   }
@@ -633,7 +652,14 @@ export class MemStorage implements IStorage {
 
   async createActivityLog(insertLog: InsertActivityLog): Promise<ActivityLog> {
     const id = randomUUID();
-    const log: ActivityLog = { ...insertLog, id, createdAt: new Date() };
+    const log: ActivityLog = { 
+      ...insertLog, 
+      id, 
+      leadId: insertLog.leadId ?? null,
+      actorId: insertLog.actorId ?? null,
+      metadata: insertLog.metadata ?? null,
+      createdAt: new Date() 
+    };
     this.activityLogs.set(id, log);
     return log;
   }

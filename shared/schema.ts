@@ -430,14 +430,61 @@ export const analyticsSnapshots = pgTable("analytics_snapshots", {
 export type AnalyticsSnapshot = typeof analyticsSnapshots.$inferSelect;
 
 // ============================================================
-// PIPELINE STAGES CONFIG
+// CALLER AGENT STATE
 // ============================================================
-export const pipelineStages = [
-  { id: "new", label: "New Leads", color: "blue" },
-  { id: "verified", label: "Verified", color: "cyan" },
-  { id: "contacted", label: "Contacted", color: "yellow" },
-  { id: "qualified", label: "Qualified", color: "purple" },
-  { id: "closed", label: "Closed", color: "green" },
+export const callerAgentStates = pgTable("caller_agent_states", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  callId: varchar("call_id").notNull(),
+  emotionalTone: text("emotional_tone"),
+  engagementLevel: integer("engagement_level").default(0),
+  trustLevel: integer("trust_level").default(0),
+  resistanceLevel: integer("resistance_level").default(0),
+  buyingSignals: jsonb("buying_signals").default([]),
+  objectionsRaised: jsonb("objections_raised").default([]),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const insertCallerAgentStateSchema = createInsertSchema(callerAgentStates).omit({
+  id: true,
+  updatedAt: true,
+});
+
+export type InsertCallerAgentState = z.infer<typeof insertCallerAgentStateSchema>;
+export type CallerAgentState = typeof callerAgentStates.$inferSelect;
+
+// ============================================================
+// SALES PSYCHOLOGY FRAMEWORK (KNOWLEDGE)
+// ============================================================
+export const salesPsychologyPrinciples = [
+  { id: "trust_first", title: "Trust First, Sell Never", description: "Goal is credibility, not persuasion." },
+  { id: "authority", title: "Status & Authority Signaling", description: "Subtle authority cues, local Hawaii business references." },
+  { id: "loss_aversion", title: "Loss Aversion", description: "Frames opportunity cost without fear-mongering." },
+  { id: "micro_commitments", title: "Micro-Commitments", description: "Small questions before big asks." },
+  { id: "objection_reframing", title: "Objection Reframing", description: "Emotional root mapping to response strategy." },
+  { id: "social_proof", title: "Social Proof", description: "Localized references to similar businesses." },
+  { id: "decision_fatigue", title: "Decision Fatigue Avoidance", description: "One idea at a time, one next step." },
+  { id: "soft_close", title: "Power of a Soft Close", description: "No-pressure conversation proposal." },
+] as const;
+
+export const objectionStrategies = [
+  { type: "too_busy", root: "time_pressure", strategy: "respect + shorten" },
+  { type: "not_interested", root: "lack_of_curiosity", strategy: "curiosity prompt" },
+  { type: "already_have_someone", root: "perceived_satisfaction", strategy: "differentiation" },
+  { type: "too_expensive", root: "value_gap", strategy: "value reframe" },
+  { type: "call_back_later", root: "procrastination", strategy: "soft commitment" },
+  { type: "no_need", root: "unawareness", strategy: "gap identification" },
+] as const;
+
+// ============================================================
+// EVENT SUBSCRIPTIONS
+// ============================================================
+export const eventSubscriptions = [
+  { agentId: "crawler-agent", subscribesTo: [] },
+  { agentId: "verifier-agent", subscribesTo: ["BUSINESS_DISCOVERED"] },
+  { agentId: "contact-agent", subscribesTo: ["ONLINE_PRESENCE_VERIFIED"] },
+  { agentId: "caller-agent", subscribesTo: ["CONTACT_ENRICHED", "CALL_REQUESTED"] },
+  { agentId: "reporter-agent", subscribesTo: ["*"] },
+  { agentId: "form-agent", subscribesTo: ["ONLINE_PRESENCE_VERIFIED"] },
 ] as const;
 
 // ============================================================
