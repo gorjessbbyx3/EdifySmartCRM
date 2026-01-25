@@ -146,6 +146,58 @@ Six predefined agent types orchestrate autonomous workflows:
 - `GET /api/external/conversations` - List synced conversations
 - `POST /api/external/sync/conversations` - Sync from Edify API
 
+### Event System
+- `GET /api/events` - List all events (supports ?type, ?correlationId, ?limit query params)
+- `GET /api/events/types` - List available event types
+- `GET /api/events/subscriptions` - Get agent event subscriptions
+- `POST /api/events` - Publish new event
+- `POST /api/events/:id/processed` - Mark event as processed
+- `GET /api/events/correlation/:correlationId` - Get correlated events
+
+### Caller Agent State
+- `GET /api/caller-states/:callId` - Get caller agent state for a call
+- `POST /api/caller-states` - Create caller agent state
+- `PATCH /api/caller-states/:callId` - Update caller agent state
+
+### Sales Psychology Framework
+- `GET /api/psychology/principles` - Get sales psychology principles
+- `GET /api/psychology/objections` - Get objection handling strategies
+- `POST /api/psychology/analyze-objection` - Analyze objection and get response strategy
+
+## Event System Design
+
+### Event Types
+- BUSINESS_DISCOVERED - Crawler finds new business
+- ONLINE_PRESENCE_VERIFIED - Verifier checks online presence
+- LEAD_CREATED - New lead created in CRM
+- CONTACT_ENRICHED - Contact info extracted
+- CALL_REQUESTED / CALL_STARTED / CALL_COMPLETED - Call lifecycle
+- CALL_TRANSCRIPT_READY - Transcript generated
+- CALL_OUTCOME_RECORDED - Call result logged
+- MEETING_REQUESTED - Meeting scheduled
+- WEB_FORM_SUBMITTED - Form submission
+- LEAD_STATUS_UPDATED - Pipeline status change
+- ACTIVITY_LOGGED - Generic activity
+- AGENT_ERROR - Agent error occurred
+
+### Caller Agent Psychology Framework
+Sales psychology principles embedded in caller agent:
+- **Trust First**: Credibility over persuasion, permission-based questions
+- **Status Authority**: Subtle authority cues, local business references
+- **Loss Aversion**: Frame opportunity cost without fear-mongering
+- **Micro-Commitments**: Small questions before big asks
+- **Social Proof**: Localized references to similar businesses
+- **Soft Close**: "Would it be unreasonable to set up a short conversation?"
+
+### Objection Handling
+Each objection type maps to emotional root and response strategy:
+- too_busy → respect + shorten
+- not_interested → curiosity prompt
+- already_have_someone → differentiation
+- too_expensive → value reframe
+- call_back_later → soft commitment
+- no_need → gap identification
+
 ## Recent Changes
 
 ### January 25, 2026

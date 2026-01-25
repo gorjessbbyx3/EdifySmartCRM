@@ -8,6 +8,7 @@ import {
   Settings,
   Zap,
   Database,
+  Radio,
 } from "lucide-react";
 import {
   Sidebar,
@@ -40,6 +41,12 @@ const mainNavItems = [
     url: "/agents",
     icon: Bot,
     badge: "6 Active",
+  },
+  {
+    title: "Event Stream",
+    url: "/events",
+    icon: Radio,
+    badge: "Live",
   },
   {
     title: "Analytics",

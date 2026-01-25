@@ -1,12 +1,15 @@
 import type { Express } from "express";
 import type { Server } from "http";
 import { storage } from "./storage";
+import { eventBus } from "./eventBus";
 import { 
   insertLeadSchema, insertBusinessSchema, insertContactSchema, 
   insertCallSchema, insertCallTranscriptSchema, insertCallOutcomeSchema,
   insertWebFormSubmissionSchema, insertMeetingSchema, insertActivityLogSchema,
-  insertAgentSchema, insertAgentTaskSchema,
-  leadStatusEnum, agentStatusEnum, businessSourceEnum 
+  insertAgentSchema, insertAgentTaskSchema, insertEventSchema,
+  insertCallerAgentStateSchema,
+  leadStatusEnum, agentStatusEnum, businessSourceEnum, eventTypeEnum,
+  salesPsychologyPrinciples, objectionStrategies, eventSubscriptions,
 } from "@shared/schema";
 import { z } from "zod";
 
@@ -784,6 +787,174 @@ export async function registerRoutes(server: Server, app: Express): Promise<void
     } catch (error) {
       console.error("Error syncing conversations:", error);
       res.status(500).json({ error: "Failed to sync conversations from Edify API" });
+    }
+  });
+
+  // ============================================================
+  // EVENT SYSTEM ENDPOINTS
+  // ============================================================
+  
+  eventBus.setPersistFunction(async (event) => {
+    return await storage.createEvent(event);
+  });
+
+  app.get("/api/events", async (req, res) => {
+    try {
+      const { type, correlationId, limit } = req.query;
+      let events;
+      
+      if (correlationId && typeof correlationId === "string") {
+        events = await storage.getEventsByCorrelation(correlationId);
+      } else if (type && typeof type === "string") {
+        events = await storage.getEventsByType(type);
+      } else {
+        events = await storage.getAllEvents();
+      }
+      
+      if (limit && typeof limit === "string") {
+        events = events.slice(0, parseInt(limit, 10));
+      }
+      
+      res.json(events);
+    } catch (error) {
+      console.error("Error fetching events:", error);
+      res.status(500).json({ error: "Failed to fetch events" });
+    }
+  });
+
+  app.get("/api/events/types", async (req, res) => {
+    res.json(eventTypeEnum);
+  });
+
+  app.get("/api/events/subscriptions", async (req, res) => {
+    res.json(eventSubscriptions);
+  });
+
+  app.post("/api/events", async (req, res) => {
+    try {
+      const parsed = insertEventSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid event data", details: parsed.error.errors });
+      }
+
+      const event = await eventBus.publish(
+        parsed.data.eventType as any,
+        parsed.data.payload as Record<string, any>,
+        {
+          sourceAgent: parsed.data.sourceAgent || undefined,
+          correlationId: parsed.data.correlationId || undefined,
+        }
+      );
+      
+      res.status(201).json(event);
+    } catch (error) {
+      console.error("Error publishing event:", error);
+      res.status(500).json({ error: "Failed to publish event" });
+    }
+  });
+
+  app.post("/api/events/:id/processed", async (req, res) => {
+    try {
+      const event = await storage.markEventProcessed(req.params.id);
+      if (!event) {
+        return res.status(404).json({ error: "Event not found" });
+      }
+      res.json(event);
+    } catch (error) {
+      console.error("Error marking event processed:", error);
+      res.status(500).json({ error: "Failed to mark event processed" });
+    }
+  });
+
+  app.get("/api/events/correlation/:correlationId", async (req, res) => {
+    try {
+      const events = await storage.getEventsByCorrelation(req.params.correlationId);
+      res.json(events);
+    } catch (error) {
+      console.error("Error fetching correlated events:", error);
+      res.status(500).json({ error: "Failed to fetch correlated events" });
+    }
+  });
+
+  // ============================================================
+  // CALLER AGENT STATE ENDPOINTS
+  // ============================================================
+
+  app.get("/api/caller-states/:callId", async (req, res) => {
+    try {
+      const state = await storage.getCallerAgentState(req.params.callId);
+      if (!state) {
+        return res.status(404).json({ error: "Caller state not found" });
+      }
+      res.json(state);
+    } catch (error) {
+      console.error("Error fetching caller state:", error);
+      res.status(500).json({ error: "Failed to fetch caller state" });
+    }
+  });
+
+  app.post("/api/caller-states", async (req, res) => {
+    try {
+      const parsed = insertCallerAgentStateSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid caller state data", details: parsed.error.errors });
+      }
+
+      const state = await storage.createCallerAgentState(parsed.data);
+      res.status(201).json(state);
+    } catch (error) {
+      console.error("Error creating caller state:", error);
+      res.status(500).json({ error: "Failed to create caller state" });
+    }
+  });
+
+  app.patch("/api/caller-states/:callId", async (req, res) => {
+    try {
+      const state = await storage.updateCallerAgentState(req.params.callId, req.body);
+      if (!state) {
+        return res.status(404).json({ error: "Caller state not found" });
+      }
+      res.json(state);
+    } catch (error) {
+      console.error("Error updating caller state:", error);
+      res.status(500).json({ error: "Failed to update caller state" });
+    }
+  });
+
+  // ============================================================
+  // SALES PSYCHOLOGY FRAMEWORK ENDPOINTS
+  // ============================================================
+
+  app.get("/api/psychology/principles", async (req, res) => {
+    res.json(salesPsychologyPrinciples);
+  });
+
+  app.get("/api/psychology/objections", async (req, res) => {
+    res.json(objectionStrategies);
+  });
+
+  app.post("/api/psychology/analyze-objection", async (req, res) => {
+    try {
+      const { objectionType, context } = req.body;
+      
+      if (!objectionType || !(objectionType in objectionStrategies)) {
+        return res.status(400).json({ 
+          error: "Invalid objection type",
+          validTypes: Object.keys(objectionStrategies),
+        });
+      }
+      
+      const strategy = objectionStrategies[objectionType as keyof typeof objectionStrategies];
+      
+      res.json({
+        objectionType,
+        ...strategy,
+        suggestedResponse: strategy.responseStrategy,
+        context,
+      });
+    } catch (error) {
+      console.error("Error analyzing objection:", error);
+      res.status(500).json({ error: "Failed to analyze objection" });
     }
   });
 }

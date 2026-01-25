@@ -18,6 +18,8 @@ import {
   AuditLog, InsertAuditLog,
   ExternalContact, InsertExternalContact,
   ExternalConversation, InsertExternalConversation,
+  Event, InsertEvent,
+  CallerAgentState, InsertCallerAgentState,
   agentDefinitions,
 } from "@shared/schema";
 
@@ -129,6 +131,18 @@ export interface IStorage {
     conversionRate: number;
     callsMade: number;
   }>;
+
+  // Events
+  getAllEvents(): Promise<Event[]>;
+  getEventsByType(eventType: string): Promise<Event[]>;
+  getEventsByCorrelation(correlationId: string): Promise<Event[]>;
+  createEvent(event: InsertEvent): Promise<Event>;
+  markEventProcessed(id: string): Promise<Event | undefined>;
+
+  // Caller Agent States
+  getCallerAgentState(callId: string): Promise<CallerAgentState | undefined>;
+  createCallerAgentState(state: InsertCallerAgentState): Promise<CallerAgentState>;
+  updateCallerAgentState(callId: string, data: Partial<InsertCallerAgentState>): Promise<CallerAgentState | undefined>;
 }
 
 export class MemStorage implements IStorage {
@@ -150,6 +164,8 @@ export class MemStorage implements IStorage {
   private auditLogs: Map<string, AuditLog> = new Map();
   private externalContacts: Map<string, ExternalContact> = new Map();
   private externalConversations: Map<string, ExternalConversation> = new Map();
+  private events: Map<string, Event> = new Map();
+  private callerAgentStates: Map<string, CallerAgentState> = new Map();
 
   constructor() {
     this.seedData();
@@ -730,6 +746,68 @@ export class MemStorage implements IStorage {
       conversionRate,
       callsMade,
     };
+  }
+
+  // Events
+  async getAllEvents(): Promise<Event[]> {
+    return Array.from(this.events.values()).sort(
+      (a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime()
+    );
+  }
+
+  async getEventsByType(eventType: string): Promise<Event[]> {
+    return Array.from(this.events.values())
+      .filter((e) => e.eventType === eventType)
+      .sort((a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime());
+  }
+
+  async getEventsByCorrelation(correlationId: string): Promise<Event[]> {
+    return Array.from(this.events.values())
+      .filter((e) => e.correlationId === correlationId)
+      .sort((a, b) => new Date(a.timestamp || 0).getTime() - new Date(b.timestamp || 0).getTime());
+  }
+
+  async createEvent(event: InsertEvent): Promise<Event> {
+    const id = randomUUID();
+    const newEvent: Event = {
+      ...event,
+      id,
+      timestamp: new Date(),
+    };
+    this.events.set(id, newEvent);
+    return newEvent;
+  }
+
+  async markEventProcessed(id: string): Promise<Event | undefined> {
+    const event = this.events.get(id);
+    if (!event) return undefined;
+    const updated = { ...event, processed: true };
+    this.events.set(id, updated);
+    return updated;
+  }
+
+  // Caller Agent States
+  async getCallerAgentState(callId: string): Promise<CallerAgentState | undefined> {
+    return Array.from(this.callerAgentStates.values()).find((s) => s.callId === callId);
+  }
+
+  async createCallerAgentState(state: InsertCallerAgentState): Promise<CallerAgentState> {
+    const id = randomUUID();
+    const newState: CallerAgentState = {
+      ...state,
+      id,
+      updatedAt: new Date(),
+    };
+    this.callerAgentStates.set(id, newState);
+    return newState;
+  }
+
+  async updateCallerAgentState(callId: string, data: Partial<InsertCallerAgentState>): Promise<CallerAgentState | undefined> {
+    const existing = await this.getCallerAgentState(callId);
+    if (!existing) return undefined;
+    const updated: CallerAgentState = { ...existing, ...data, updatedAt: new Date() };
+    this.callerAgentStates.set(existing.id, updated);
+    return updated;
   }
 }
 

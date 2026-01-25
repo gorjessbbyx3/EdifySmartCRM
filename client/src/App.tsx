@@ -10,6 +10,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import Dashboard from "@/pages/dashboard";
 import Leads from "@/pages/leads";
 import Agents from "@/pages/agents";
+import Events from "@/pages/events";
 import Analytics from "@/pages/analytics";
 import External from "@/pages/external";
 import Conversations from "@/pages/conversations";
@@ -23,6 +24,7 @@ function Router() {
       <Route path="/" component={Dashboard} />
       <Route path="/leads" component={Leads} />
       <Route path="/agents" component={Agents} />
+      <Route path="/events" component={Events} />
       <Route path="/analytics" component={Analytics} />
       <Route path="/external" component={External} />
       <Route path="/conversations" component={Conversations} />
