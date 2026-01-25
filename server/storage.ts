@@ -172,7 +172,7 @@ export class MemStorage implements IStorage {
   }
 
   private seedData() {
-    // Seed default roles
+    // Seed default roles (required for system operation)
     const adminRole: Role = { id: "role-admin", name: "admin", permissions: { all: true } };
     const salesRole: Role = { id: "role-sales", name: "sales", permissions: { leads: true, calls: true } };
     const viewerRole: Role = { id: "role-viewer", name: "viewer", permissions: { read: true } };
@@ -180,18 +180,18 @@ export class MemStorage implements IStorage {
     this.roles.set(salesRole.id, salesRole);
     this.roles.set(viewerRole.id, viewerRole);
 
-    // Seed default organization
+    // Seed default organization (required for system operation)
     const org: Organization = {
-      id: "org-hawaii",
-      name: "Hawaii Small Business CRM",
-      industry: "Technology",
+      id: "org-default",
+      name: "My Organization",
+      industry: null,
       timezone: "Pacific/Honolulu",
       createdAt: new Date(),
       updatedAt: new Date(),
     };
     this.organizations.set(org.id, org);
 
-    // Seed agents from definitions
+    // Seed agents from definitions - all start as paused until user activates
     for (const def of agentDefinitions) {
       const agent: Agent = {
         id: def.id,
@@ -204,152 +204,11 @@ export class MemStorage implements IStorage {
       this.agents.set(agent.id, agent);
     }
 
-    // Activate some agents
-    const crawlerAgent = this.agents.get("crawler-agent");
-    if (crawlerAgent) {
-      crawlerAgent.status = "active";
-    }
-    const verifierAgent = this.agents.get("verifier-agent");
-    if (verifierAgent) {
-      verifierAgent.status = "active";
-    }
-
-    // Seed sample businesses
-    const sampleBusinesses: InsertBusiness[] = [
-      {
-        name: "Aloha Surf Shop",
-        industry: "Retail",
-        address: "123 Waikiki Beach Rd",
-        city: "Honolulu",
-        state: "HI",
-        zip: "96815",
-        source: "google_maps",
-      },
-      {
-        name: "Kona Coffee Roasters",
-        industry: "Food & Beverage",
-        address: "456 Kona Way",
-        city: "Kailua-Kona",
-        state: "HI",
-        zip: "96740",
-        source: "yelp",
-      },
-      {
-        name: "Maui Plumbing Co",
-        industry: "Home Services",
-        address: "789 Lahaina St",
-        city: "Lahaina",
-        state: "HI",
-        zip: "96761",
-        source: "registry",
-      },
-      {
-        name: "Pacific Island Tours",
-        industry: "Tourism",
-        address: "321 Harbor Dr",
-        city: "Honolulu",
-        state: "HI",
-        zip: "96813",
-        source: "directory",
-      },
-    ];
-
-    const businessIds: string[] = [];
-    for (const bizData of sampleBusinesses) {
-      const id = randomUUID();
-      const business: Business = {
-        id,
-        name: bizData.name,
-        industry: bizData.industry ?? null,
-        address: bizData.address ?? null,
-        city: bizData.city ?? null,
-        state: bizData.state ?? null,
-        zip: bizData.zip ?? null,
-        country: "USA",
-        source: bizData.source ?? "manual",
-        createdAt: new Date(),
-      };
-      this.businesses.set(id, business);
-      businessIds.push(id);
-    }
-
-    // Seed leads for businesses
-    const leadStatuses: Array<"new" | "verified" | "contacted" | "qualified"> = ["new", "verified", "contacted", "qualified"];
-    for (let i = 0; i < businessIds.length; i++) {
-      const id = randomUUID();
-      const lead: Lead = {
-        id,
-        businessId: businessIds[i],
-        organizationId: "org-hawaii",
-        status: leadStatuses[i % leadStatuses.length],
-        score: Math.floor(Math.random() * 100),
-        assignedTo: null,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      };
-      this.leads.set(id, lead);
-    }
-
-    // Seed some contacts
-    const sampleContacts: Array<{ businessIndex: number; fullName: string; role: string; phone: string; email: string }> = [
-      { businessIndex: 0, fullName: "Mike Kahana", role: "owner", phone: "808-555-0101", email: "mike@alohasurf.com" },
-      { businessIndex: 1, fullName: "Sarah Kona", role: "manager", phone: "808-555-0102", email: "sarah@konacoffee.com" },
-      { businessIndex: 2, fullName: "John Maui", role: "owner", phone: "808-555-0103", email: "john@mauiplumbing.com" },
-    ];
-
-    for (const contactData of sampleContacts) {
-      const id = randomUUID();
-      const contact: Contact = {
-        id,
-        businessId: businessIds[contactData.businessIndex],
-        fullName: contactData.fullName,
-        role: contactData.role,
-        phone: contactData.phone,
-        email: contactData.email,
-        source: "crawler",
-        isDnc: false,
-        verified: true,
-        createdAt: new Date(),
-      };
-      this.contacts.set(id, contact);
-    }
-
-    // Seed online presence checks
-    for (const bizId of businessIds) {
-      const id = randomUUID();
-      const check: OnlinePresenceCheck = {
-        id,
-        businessId: bizId,
-        websiteFound: Math.random() > 0.3,
-        domainChecked: "example.com",
-        googleBusinessFound: Math.random() > 0.4,
-        socialPresence: Math.random() > 0.5,
-        confidenceScore: Math.floor(Math.random() * 40) + 60,
-        checkedAt: new Date(),
-      };
-      this.onlinePresenceChecks.set(id, check);
-    }
-
-    // Seed activity logs
-    const sampleActivities: InsertActivityLog[] = [
-      { actorType: "agent", actorId: "crawler-agent", action: "business_discovered", metadata: { businessName: "Aloha Surf Shop" } },
-      { actorType: "agent", actorId: "verifier-agent", action: "online_presence_checked", metadata: { score: 85 } },
-      { actorType: "agent", actorId: "contact-agent", action: "contact_extracted", metadata: { contactName: "Mike Kahana" } },
-    ];
-
-    for (const actData of sampleActivities) {
-      const id = randomUUID();
-      const log: ActivityLog = {
-        id,
-        leadId: null,
-        actorType: actData.actorType,
-        actorId: actData.actorId ?? null,
-        action: actData.action,
-        metadata: actData.metadata ?? null,
-        createdAt: new Date(),
-      };
-      this.activityLogs.set(id, log);
-    }
+    // No sample data - system starts clean
+    // Real data will be populated by:
+    // 1. Crawler Agent discovering businesses
+    // 2. External API sync (Edify Limited)
+    // 3. Manual user input
   }
 
   // Users
