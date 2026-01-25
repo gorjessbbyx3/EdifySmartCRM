@@ -1,0 +1,175 @@
+Build a modular, scalable, production-ready CRM platform with the following capabilities:
+
+Core Goals
+	•	Autonomous lead discovery
+	•	Verification of online presence
+	•	Contact data extraction
+	•	AI voice caller agent
+	•	CRM reporting & analytics
+	•	Web + API based lead ingestion
+	•	Enterprise-grade security & observability
+
+The system must be cloud-ready, agent-orchestrated, and extensible.
+
+⸻
+
+🧩 Required AI Agents (MANDATORY)
+
+1️⃣ Web Crawler / Lead Discovery Agent
+	•	Target small businesses in Hawaii
+	•	Crawl:
+	•	Google Maps
+	•	Yelp
+	•	Local business directories
+	•	State business registries
+	•	Identify businesses that:
+	•	Have no website
+	•	Or have no functional web presence
+	•	Store raw business metadata:
+	•	Business name
+	•	Address
+	•	Industry
+	•	Phone number (if available)
+	•	Source URL
+
+⸻
+
+2️⃣ Online Presence Verification Agent
+	•	Confirms absence of digital footprint
+	•	Checks:
+	•	Domain existence
+	•	Social media presence
+	•	Google Business profile
+	•	Website health (HTTP checks)
+	•	Confidence score: 0–100
+	•	Only verified leads move forward
+
+⸻
+
+3️⃣ Contact Intelligence Agent
+	•	Extracts or enriches:
+	•	Phone numbers
+	•	Emails
+	•	Owner/manager names
+	•	Uses:
+	•	Public records
+	•	Business listings
+	•	Website contact APIs (if available)
+	•	Flags DNC risks and compliance concerns
+
+⸻
+
+4️⃣ AI Caller Agent (Voice)
+	•	Uses AI voice (Twilio / SIP / equivalent abstraction)
+	•	Calls verified leads
+	•	Conversational flow:
+	•	Introduction
+	•	Value proposition
+	•	Qualification
+	•	Meeting scheduling intent
+	•	Records:
+	•	Call transcript
+	•	Call sentiment
+	•	Outcome (Interested / Not Interested / Callback)
+	•	Fully compliant with TCPA & call-logging laws
+
+⸻
+
+5️⃣ CRM Reporting Agent
+	•	Automatically logs:
+	•	Call outcomes
+	•	Notes
+	•	Transcripts
+	•	Lead status changes
+	•	Generates:
+	•	Dashboards
+	•	Conversion metrics
+	•	Agent performance analytics
+	•	Supports export (CSV / API / Webhooks)
+
+⸻
+
+6️⃣ Web Contact Form Lead Agent
+	•	Uses website APIs or HTML parsing
+	•	Submits compliant inquiries via:
+	•	Contact forms
+	•	Inquiry endpoints
+	•	Tracks:
+	•	Submission success
+	•	Responses
+	•	Syncs results into CRM
+
+⸻
+
+🧱 CRM Core Requirements
+
+CRM Features
+	•	Lead lifecycle management
+	•	Pipeline stages
+	•	Agent attribution
+	•	Notes & attachments
+	•	Full audit trail
+
+Architecture
+	•	Backend: Modular service-based architecture
+	•	Agent orchestration layer
+	•	Event-driven (queues / pub-sub)
+	•	API-first design
+	•	Role-based access control (RBAC)
+
+Frontend
+	•	Modern dashboard UI
+	•	Real-time updates
+	•	Secure authentication
+	•	Admin + Sales views
+
+⸻
+
+🔐 Enterprise-Grade Requirements
+	•	Security:
+	•	Encryption at rest & in transit
+	•	Secrets management
+	•	Audit logging
+	•	Scalability:
+	•	Horizontally scalable agents
+	•	Observability:
+	•	Logs
+	•	Metrics
+	•	Traces
+	•	Compliance:
+	•	TCPA
+	•	GDPR-aware data handling
+
+⸻
+
+🛠️ Implementation Rules
+	•	Write complete production-ready code
+	•	No placeholders
+	•	No mock logic
+	•	Strong typing where applicable
+	•	Clear directory structure
+	•	Include:
+	•	README
+	•	Environment variable schema
+	•	Deployment instructions
+
+⸻
+
+🧪 Testing & Validation
+	•	Unit tests for agents
+	•	Integration tests for CRM workflows
+	•	Simulated calling environment
+	•	Data integrity checks
+
+⸻
+
+🚀 Final Output Expectations
+	•	Full working system
+	•	Modular agents
+	•	Clean, maintainable codebase
+	•	Ready to deploy
+	•	Clear explanation of agent communication flow
+
+⸻
+
+Begin by designing the architecture, agent communication model, and directory structure before writing code.
