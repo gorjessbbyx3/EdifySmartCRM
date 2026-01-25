@@ -211,12 +211,12 @@ export async function registerRoutes(server: Server, app: Express): Promise<void
       const lead = await storage.createLead(parsed.data);
       
       // Emit LEAD_CREATED event
-      await eventBus.emit("LEAD_CREATED", {
+      await eventBus.publish("LEAD_CREATED", {
         lead_id: lead.id,
         business_id: lead.businessId,
         organization_id: lead.organizationId,
         initial_score: lead.score,
-      }, "user-ui");
+      }, { sourceAgent: "user-ui" });
 
       await storage.createActivityLog({
         actorType: "user",
@@ -249,12 +249,12 @@ export async function registerRoutes(server: Server, app: Express): Promise<void
 
       if (parsed.data.status && parsed.data.status !== existing.status) {
         // Emit LEAD_STATUS_UPDATED event
-        await eventBus.emit("LEAD_STATUS_UPDATED", {
+        await eventBus.publish("LEAD_STATUS_UPDATED", {
           lead_id: req.params.id,
           previous_status: existing.status,
           new_status: parsed.data.status,
           reason: "User manual update",
-        }, "user-ui");
+        }, { sourceAgent: "user-ui" });
 
         await storage.createActivityLog({
           actorType: "user",
@@ -960,12 +960,17 @@ export async function registerRoutes(server: Server, app: Express): Promise<void
         });
       }
       
-      const strategy = objectionStrategies[objectionType as keyof typeof objectionStrategies];
+      const strategy = objectionStrategies.find(s => s.type === objectionType);
+      
+      if (!strategy) {
+        return res.status(400).json({ error: "Unknown objection type" });
+      }
       
       res.json({
         objectionType,
-        ...strategy,
-        suggestedResponse: strategy.responseStrategy,
+        root: strategy.root,
+        strategy: strategy.strategy,
+        suggestedResponse: strategy.strategy,
         context,
       });
     } catch (error) {

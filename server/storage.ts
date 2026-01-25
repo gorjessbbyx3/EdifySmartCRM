@@ -258,9 +258,15 @@ export class MemStorage implements IStorage {
     for (const bizData of sampleBusinesses) {
       const id = randomUUID();
       const business: Business = {
-        ...bizData,
         id,
+        name: bizData.name,
+        industry: bizData.industry ?? null,
+        address: bizData.address ?? null,
+        city: bizData.city ?? null,
+        state: bizData.state ?? null,
+        zip: bizData.zip ?? null,
         country: "USA",
+        source: bizData.source ?? "manual",
         createdAt: new Date(),
       };
       this.businesses.set(id, business);
@@ -334,9 +340,12 @@ export class MemStorage implements IStorage {
     for (const actData of sampleActivities) {
       const id = randomUUID();
       const log: ActivityLog = {
-        ...actData,
         id,
         leadId: null,
+        actorType: actData.actorType,
+        actorId: actData.actorId ?? null,
+        action: actData.action,
+        metadata: actData.metadata ?? null,
         createdAt: new Date(),
       };
       this.activityLogs.set(id, log);
@@ -354,7 +363,17 @@ export class MemStorage implements IStorage {
 
   async createUser(insertUser: InsertUser): Promise<User> {
     const id = randomUUID();
-    const user: User = { ...insertUser, id, createdAt: new Date(), updatedAt: new Date() };
+    const user: User = { 
+      id,
+      organizationId: insertUser.organizationId ?? null,
+      email: insertUser.email,
+      hashedPassword: insertUser.hashedPassword,
+      fullName: insertUser.fullName,
+      roleId: insertUser.roleId ?? null,
+      isActive: insertUser.isActive ?? true,
+      createdAt: new Date(), 
+      updatedAt: new Date() 
+    };
     this.users.set(id, user);
     return user;
   }
@@ -366,7 +385,14 @@ export class MemStorage implements IStorage {
 
   async createOrganization(insertOrg: InsertOrganization): Promise<Organization> {
     const id = randomUUID();
-    const org: Organization = { ...insertOrg, id, createdAt: new Date(), updatedAt: new Date() };
+    const org: Organization = { 
+      id, 
+      name: insertOrg.name,
+      industry: insertOrg.industry ?? null,
+      timezone: insertOrg.timezone ?? "Pacific/Honolulu",
+      createdAt: new Date(), 
+      updatedAt: new Date() 
+    };
     this.organizations.set(id, org);
     return org;
   }
@@ -391,7 +417,14 @@ export class MemStorage implements IStorage {
 
   async createAgent(insertAgent: InsertAgent): Promise<Agent> {
     const id = randomUUID();
-    const agent: Agent = { ...insertAgent, id, createdAt: new Date() };
+    const agent: Agent = { 
+      id, 
+      type: insertAgent.type,
+      name: insertAgent.name,
+      status: insertAgent.status ?? "paused",
+      version: insertAgent.version ?? null,
+      createdAt: new Date() 
+    };
     this.agents.set(id, agent);
     return agent;
   }
@@ -419,7 +452,15 @@ export class MemStorage implements IStorage {
 
   async createAgentTask(insertTask: InsertAgentTask): Promise<AgentTask> {
     const id = randomUUID();
-    const task: AgentTask = { ...insertTask, id };
+    const task: AgentTask = { 
+      id,
+      agentId: insertTask.agentId,
+      taskType: insertTask.taskType,
+      payload: insertTask.payload ?? null,
+      status: insertTask.status ?? "pending",
+      startedAt: insertTask.startedAt ?? null,
+      completedAt: insertTask.completedAt ?? null,
+    };
     this.agentTasks.set(id, task);
     return task;
   }
@@ -446,14 +487,15 @@ export class MemStorage implements IStorage {
   async createBusiness(insertBusiness: InsertBusiness): Promise<Business> {
     const id = randomUUID();
     const business: Business = { 
-      ...insertBusiness, 
-      id, 
+      id,
+      name: insertBusiness.name,
       industry: insertBusiness.industry ?? null,
       address: insertBusiness.address ?? null,
       city: insertBusiness.city ?? null,
       state: insertBusiness.state ?? null,
       zip: insertBusiness.zip ?? null,
-      country: insertBusiness.country ?? "USA",
+      country: insertBusiness.country ?? null,
+      source: insertBusiness.source ?? "manual",
       createdAt: new Date() 
     };
     this.businesses.set(id, business);
@@ -498,7 +540,16 @@ export class MemStorage implements IStorage {
 
   async createLead(insertLead: InsertLead): Promise<Lead> {
     const id = randomUUID();
-    const lead: Lead = { ...insertLead, id, createdAt: new Date(), updatedAt: new Date() };
+    const lead: Lead = { 
+      id,
+      businessId: insertLead.businessId,
+      organizationId: insertLead.organizationId ?? null,
+      status: insertLead.status ?? "new",
+      score: insertLead.score ?? null,
+      assignedTo: insertLead.assignedTo ?? null,
+      createdAt: new Date(), 
+      updatedAt: new Date() 
+    };
     this.leads.set(id, lead);
     return lead;
   }
@@ -522,7 +573,16 @@ export class MemStorage implements IStorage {
 
   async createOnlinePresenceCheck(insertCheck: InsertOnlinePresenceCheck): Promise<OnlinePresenceCheck> {
     const id = randomUUID();
-    const check: OnlinePresenceCheck = { ...insertCheck, id, checkedAt: new Date() };
+    const check: OnlinePresenceCheck = { 
+      id,
+      businessId: insertCheck.businessId,
+      websiteFound: insertCheck.websiteFound ?? null,
+      domainChecked: insertCheck.domainChecked ?? null,
+      googleBusinessFound: insertCheck.googleBusinessFound ?? null,
+      socialPresence: insertCheck.socialPresence ?? null,
+      confidenceScore: insertCheck.confidenceScore ?? null,
+      checkedAt: new Date() 
+    };
     this.onlinePresenceChecks.set(id, check);
     return check;
   }
@@ -540,7 +600,18 @@ export class MemStorage implements IStorage {
 
   async createContact(insertContact: InsertContact): Promise<Contact> {
     const id = randomUUID();
-    const contact: Contact = { ...insertContact, id, createdAt: new Date() };
+    const contact: Contact = { 
+      id,
+      businessId: insertContact.businessId,
+      fullName: insertContact.fullName,
+      role: insertContact.role ?? null,
+      phone: insertContact.phone ?? null,
+      email: insertContact.email ?? null,
+      source: insertContact.source ?? null,
+      isDnc: insertContact.isDnc ?? null,
+      verified: insertContact.verified ?? null,
+      createdAt: new Date() 
+    };
     this.contacts.set(id, contact);
     return contact;
   }
@@ -568,7 +639,16 @@ export class MemStorage implements IStorage {
 
   async createCall(insertCall: InsertCall): Promise<Call> {
     const id = randomUUID();
-    const call: Call = { ...insertCall, id };
+    const call: Call = { 
+      id,
+      leadId: insertCall.leadId,
+      contactId: insertCall.contactId ?? null,
+      agentId: insertCall.agentId ?? null,
+      callStatus: insertCall.callStatus ?? "completed",
+      callStart: insertCall.callStart ?? null,
+      callEnd: insertCall.callEnd ?? null,
+      recordingUrl: insertCall.recordingUrl ?? null,
+    };
     this.calls.set(id, call);
     return call;
   }
@@ -580,7 +660,13 @@ export class MemStorage implements IStorage {
 
   async createCallTranscript(insertTranscript: InsertCallTranscript): Promise<CallTranscript> {
     const id = randomUUID();
-    const transcript: CallTranscript = { ...insertTranscript, id, createdAt: new Date() };
+    const transcript: CallTranscript = { 
+      id,
+      callId: insertTranscript.callId,
+      transcript: insertTranscript.transcript ?? null,
+      sentiment: insertTranscript.sentiment ?? null,
+      createdAt: new Date() 
+    };
     this.callTranscripts.set(id, transcript);
     return transcript;
   }
@@ -592,7 +678,14 @@ export class MemStorage implements IStorage {
 
   async createCallOutcome(insertOutcome: InsertCallOutcome): Promise<CallOutcome> {
     const id = randomUUID();
-    const outcome: CallOutcome = { ...insertOutcome, id, createdAt: new Date() };
+    const outcome: CallOutcome = { 
+      id,
+      callId: insertOutcome.callId,
+      outcome: insertOutcome.outcome,
+      notes: insertOutcome.notes ?? null,
+      nextAction: insertOutcome.nextAction ?? null,
+      createdAt: new Date() 
+    };
     this.callOutcomes.set(id, outcome);
     return outcome;
   }
@@ -608,7 +701,14 @@ export class MemStorage implements IStorage {
 
   async createWebFormSubmission(insertSubmission: InsertWebFormSubmission): Promise<WebFormSubmission> {
     const id = randomUUID();
-    const submission: WebFormSubmission = { ...insertSubmission, id, submittedAt: new Date() };
+    const submission: WebFormSubmission = { 
+      id,
+      leadId: insertSubmission.leadId,
+      endpoint: insertSubmission.endpoint,
+      payload: insertSubmission.payload ?? null,
+      responseStatus: insertSubmission.responseStatus ?? null,
+      submittedAt: new Date() 
+    };
     this.webFormSubmissions.set(id, submission);
     return submission;
   }
@@ -624,7 +724,14 @@ export class MemStorage implements IStorage {
 
   async createMeeting(insertMeeting: InsertMeeting): Promise<Meeting> {
     const id = randomUUID();
-    const meeting: Meeting = { ...insertMeeting, id, createdAt: new Date() };
+    const meeting: Meeting = { 
+      id,
+      leadId: insertMeeting.leadId,
+      scheduledAt: insertMeeting.scheduledAt,
+      meetingLink: insertMeeting.meetingLink ?? null,
+      status: insertMeeting.status ?? "scheduled",
+      createdAt: new Date() 
+    };
     this.meetings.set(id, meeting);
     return meeting;
   }
@@ -677,7 +784,16 @@ export class MemStorage implements IStorage {
 
   async createAuditLog(insertLog: InsertAuditLog): Promise<AuditLog> {
     const id = randomUUID();
-    const log: AuditLog = { ...insertLog, id, performedAt: new Date() };
+    const log: AuditLog = { 
+      id,
+      entityType: insertLog.entityType,
+      entityId: insertLog.entityId,
+      action: insertLog.action,
+      before: insertLog.before ?? null,
+      after: insertLog.after ?? null,
+      performedBy: insertLog.performedBy ?? null,
+      performedAt: new Date() 
+    };
     this.auditLogs.set(id, log);
     return log;
   }
@@ -703,7 +819,15 @@ export class MemStorage implements IStorage {
       return updated;
     }
     const id = randomUUID();
-    const newContact: ExternalContact = { ...contact, id, syncedAt: new Date() };
+    const newContact: ExternalContact = { 
+      id,
+      externalId: contact.externalId,
+      name: contact.name,
+      email: contact.email,
+      message: contact.message ?? null,
+      createdAt: contact.createdAt ?? null,
+      syncedAt: new Date() 
+    };
     this.externalContacts.set(id, newContact);
     return newContact;
   }
@@ -733,7 +857,14 @@ export class MemStorage implements IStorage {
       return updated;
     }
     const id = randomUUID();
-    const newConversation: ExternalConversation = { ...conversation, id, syncedAt: new Date() };
+    const newConversation: ExternalConversation = { 
+      id,
+      externalId: conversation.externalId,
+      title: conversation.title ?? null,
+      messages: conversation.messages ?? null,
+      createdAt: conversation.createdAt ?? null,
+      syncedAt: new Date() 
+    };
     this.externalConversations.set(id, newConversation);
     return newConversation;
   }
@@ -796,9 +927,14 @@ export class MemStorage implements IStorage {
   async createEvent(event: InsertEvent): Promise<Event> {
     const id = randomUUID();
     const newEvent: Event = {
-      ...event,
       id,
+      eventId: event.eventId,
+      eventType: event.eventType,
       timestamp: new Date(),
+      sourceAgent: event.sourceAgent ?? null,
+      correlationId: event.correlationId ?? null,
+      payload: event.payload ?? null,
+      processed: event.processed ?? false,
     };
     this.events.set(id, newEvent);
     return newEvent;
@@ -820,8 +956,14 @@ export class MemStorage implements IStorage {
   async createCallerAgentState(state: InsertCallerAgentState): Promise<CallerAgentState> {
     const id = randomUUID();
     const newState: CallerAgentState = {
-      ...state,
       id,
+      callId: state.callId,
+      emotionalTone: state.emotionalTone ?? null,
+      engagementLevel: state.engagementLevel ?? null,
+      trustLevel: state.trustLevel ?? null,
+      resistanceLevel: state.resistanceLevel ?? null,
+      buyingSignals: state.buyingSignals ?? null,
+      objectionsRaised: state.objectionsRaised ?? null,
       updatedAt: new Date(),
     };
     this.callerAgentStates.set(id, newState);

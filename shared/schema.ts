@@ -149,6 +149,14 @@ export type Business = typeof businesses.$inferSelect;
 export const leadStatusEnum = ["new", "verified", "contacted", "qualified", "closed"] as const;
 export type LeadStatus = typeof leadStatusEnum[number];
 
+export const pipelineStages = [
+  { id: "new", label: "New", color: "blue", description: "Newly discovered leads" },
+  { id: "verified", label: "Verified", color: "cyan", description: "Online presence verified" },
+  { id: "contacted", label: "Contacted", color: "yellow", description: "Initial contact made" },
+  { id: "qualified", label: "Qualified", color: "green", description: "Qualified as opportunity" },
+  { id: "closed", label: "Closed", color: "purple", description: "Deal closed" },
+] as const;
+
 export const leads = pgTable("leads", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   businessId: varchar("business_id").notNull(),
@@ -705,126 +713,3 @@ export const agentErrorPayload = z.object({
   error_message: z.string(),
   recoverable: z.boolean(),
 });
-
-// ============================================================
-// CALLER AGENT STATE MODEL
-// ============================================================
-export const callerAgentStates = pgTable("caller_agent_states", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  callId: varchar("call_id").notNull(),
-  contactId: varchar("contact_id").notNull(),
-  emotionalTone: text("emotional_tone").default("neutral"),
-  engagementLevel: integer("engagement_level").default(50),
-  trustLevel: integer("trust_level").default(50),
-  resistanceLevel: integer("resistance_level").default(0),
-  buyingSignals: jsonb("buying_signals").default([]),
-  objectionsRaised: jsonb("objections_raised").default([]),
-  currentPhase: text("current_phase").default("permission"),
-  updatedAt: timestamp("updated_at").defaultNow(),
-});
-
-export const insertCallerAgentStateSchema = createInsertSchema(callerAgentStates).omit({
-  id: true,
-  updatedAt: true,
-});
-
-export type InsertCallerAgentState = z.infer<typeof insertCallerAgentStateSchema>;
-export type CallerAgentState = typeof callerAgentStates.$inferSelect;
-
-// ============================================================
-// CALLER AGENT PSYCHOLOGY FRAMEWORK
-// ============================================================
-export const callerPhaseEnum = [
-  "permission",
-  "validate_business",
-  "identify_gap",
-  "curiosity_question",
-  "listen",
-  "adapt_tone",
-  "detect_signals",
-  "soft_close",
-  "fallback_close",
-] as const;
-export type CallerPhase = typeof callerPhaseEnum[number];
-
-export const objectionTypeEnum = [
-  "too_busy",
-  "not_interested",
-  "already_have_someone",
-  "too_expensive",
-  "call_back_later",
-  "no_need",
-] as const;
-export type ObjectionType = typeof objectionTypeEnum[number];
-
-export const objectionStrategies: Record<ObjectionType, { emotionalRoot: string; responseStrategy: string }> = {
-  too_busy: {
-    emotionalRoot: "Overwhelm / protection of time",
-    responseStrategy: "Respect + shorten: 'Totally understand. Just 30 seconds - is now a bad time or should I call back?'",
-  },
-  not_interested: {
-    emotionalRoot: "Defensive / past bad experience",
-    responseStrategy: "Curiosity prompt: 'I hear that. May I ask - what made you feel that way?'",
-  },
-  already_have_someone: {
-    emotionalRoot: "Loyalty / fear of change",
-    responseStrategy: "Differentiation: 'That's great. Are you open to a quick comparison, just for peace of mind?'",
-  },
-  too_expensive: {
-    emotionalRoot: "Value uncertainty",
-    responseStrategy: "Value reframe: 'Understandable. What if we could show ROI within 30 days?'",
-  },
-  call_back_later: {
-    emotionalRoot: "Procrastination / uncertainty",
-    responseStrategy: "Soft commitment: 'Absolutely. When works best - morning or afternoon?'",
-  },
-  no_need: {
-    emotionalRoot: "Unawareness of problem",
-    responseStrategy: "Gap identification: 'Got it. Quick question - how are customers finding you right now?'",
-  },
-};
-
-export const salesPsychologyPrinciples = {
-  trustFirst: {
-    name: "Trust First, Sell Never",
-    description: "Goal is credibility, not persuasion. Use calm pacing, non-pushy language, permission-based questions.",
-    rule: "If resistance detected → reduce pressure, increase validation",
-  },
-  statusAuthority: {
-    name: "Status & Authority Signaling",
-    description: "Subtle authority cues without exaggeration. Reference local businesses and exploratory nature.",
-    phrases: ["We work with other local Hawaii businesses", "This call is just exploratory"],
-  },
-  lossAversion: {
-    name: "Loss Aversion (Without Fear-Mongering)",
-    description: "Frame opportunity cost: missed calls, missed searches, competitors winning. Never use scare tactics.",
-  },
-  microCommitments: {
-    name: "Micro-Commitments",
-    description: "Never ask for a big 'yes'. Ask small questions first.",
-    phrases: ["Can I ask you something quick?", "Would it make sense to explore that?"],
-  },
-  socialProof: {
-    name: "Social Proof (Localized)",
-    description: "Emphasize local businesses, same industry, similar size. Avoid namedropping unless verified.",
-  },
-  decisionFatigue: {
-    name: "Decision Fatigue Avoidance",
-    description: "Never overwhelm. One idea at a time, one next step only.",
-  },
-  softClose: {
-    name: "Power of a Soft Close",
-    primaryClose: "Would it be unreasonable to set up a short, no-pressure conversation?",
-    fallbackClose: "Should I follow up another time?",
-  },
-};
-
-// Event subscription configuration
-export const eventSubscriptions: Record<string, EventType[]> = {
-  crawler: ["BUSINESS_DISCOVERED"],
-  verifier: ["BUSINESS_DISCOVERED", "ONLINE_PRESENCE_VERIFIED"],
-  contact: ["ONLINE_PRESENCE_VERIFIED", "CONTACT_ENRICHED"],
-  caller: ["CONTACT_ENRICHED", "CALL_REQUESTED", "CALL_STARTED", "CALL_COMPLETED", "CALL_TRANSCRIPT_READY"],
-  reporter: ["CALL_OUTCOME_RECORDED", "LEAD_STATUS_UPDATED", "ACTIVITY_LOGGED"],
-  form_agent: ["LEAD_CREATED", "WEB_FORM_SUBMITTED"],
-};
