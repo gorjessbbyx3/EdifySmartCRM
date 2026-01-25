@@ -2,6 +2,8 @@ import type { Express } from "express";
 import type { Server } from "http";
 import { storage } from "./storage";
 import { eventBus } from "./eventBus";
+import { runCrawlerAgent, runVerifierAgent, runContactAgent } from "./ai/agents";
+import { isAIConfigured } from "./ai/client";
 import { 
   insertLeadSchema, insertBusinessSchema, insertContactSchema, 
   insertCallSchema, insertCallTranscriptSchema, insertCallOutcomeSchema,
@@ -435,6 +437,13 @@ export async function registerRoutes(server: Server, app: Express): Promise<void
         return res.status(404).json({ error: "Agent not found" });
       }
 
+      if (["crawler", "verifier", "contact"].includes(agent.type) && !isAIConfigured()) {
+        return res.status(400).json({ 
+          error: "AI integration not configured",
+          message: "Please ensure Replit AI Integrations is set up before running AI-powered agents."
+        });
+      }
+
       const updated = await storage.updateAgent(req.params.id, { status: "active" });
       
       const task = await storage.createAgentTask({
@@ -453,20 +462,71 @@ export async function registerRoutes(server: Server, app: Express): Promise<void
         metadata: { taskId: task.id, taskType: task.taskType },
       });
 
-      setTimeout(async () => {
-        await storage.updateAgentTask(task.id, { 
-          status: "completed", 
-          completedAt: new Date() 
-        });
-        await storage.updateAgent(req.params.id, { status: "paused" });
-        
-        await storage.createActivityLog({
-          actorType: "agent",
-          actorId: agent.id,
-          action: "agent_task_completed",
-          metadata: { taskId: task.id },
-        });
-      }, 5000);
+      const runAgentAsync = async () => {
+        try {
+          let result: unknown = null;
+          const payload = req.body.payload || {};
+
+          switch (agent.type) {
+            case "crawler":
+              result = await runCrawlerAgent(agent.id, payload);
+              break;
+            case "verifier":
+              if (payload.businessId) {
+                result = await runVerifierAgent(agent.id, payload);
+              } else {
+                const businesses = await storage.getAllBusinesses();
+                for (const biz of businesses.slice(0, 5)) {
+                  await runVerifierAgent(agent.id, { businessId: biz.id });
+                }
+                result = { processed: Math.min(businesses.length, 5) };
+              }
+              break;
+            case "contact":
+              if (payload.businessId) {
+                result = await runContactAgent(agent.id, payload);
+              } else {
+                const businesses = await storage.getAllBusinesses();
+                for (const biz of businesses.slice(0, 5)) {
+                  await runContactAgent(agent.id, { businessId: biz.id });
+                }
+                result = { processed: Math.min(businesses.length, 5) };
+              }
+              break;
+            default:
+              result = { message: `Agent type ${agent.type} not yet implemented` };
+          }
+
+          await storage.updateAgentTask(task.id, { 
+            status: "completed", 
+            completedAt: new Date(),
+            payload: result as any,
+          });
+          
+          await storage.createActivityLog({
+            actorType: "agent",
+            actorId: agent.id,
+            action: "agent_task_completed",
+            metadata: { taskId: task.id, result },
+          });
+        } catch (error) {
+          console.error(`Agent ${agent.id} error:`, error);
+          await storage.updateAgentTask(task.id, { 
+            status: "failed",
+            completedAt: new Date(),
+          });
+
+          await eventBus.publish("AGENT_ERROR", {
+            agent_id: agent.id,
+            task_id: task.id,
+            error: error instanceof Error ? error.message : "Unknown error",
+          }, { sourceAgent: agent.id });
+        } finally {
+          await storage.updateAgent(req.params.id, { status: "paused" });
+        }
+      };
+
+      runAgentAsync();
 
       res.json({ ...updated, currentTask: task });
     } catch (error) {
