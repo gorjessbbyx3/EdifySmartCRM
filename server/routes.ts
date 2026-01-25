@@ -9,8 +9,9 @@ import {
   insertCallSchema, insertCallTranscriptSchema, insertCallOutcomeSchema,
   insertWebFormSubmissionSchema, insertMeetingSchema, insertActivityLogSchema,
   insertAgentSchema, insertAgentTaskSchema, insertEventSchema,
-  insertCallerAgentStateSchema,
+  insertCallerAgentStateSchema, insertClientSchema, insertClientAssetSchema, insertClientNoteSchema,
   leadStatusEnum, agentStatusEnum, businessSourceEnum, eventTypeEnum,
+  clientStatusEnum, assetTypeEnum, assetStatusEnum,
   salesPsychologyPrinciples, objectionStrategies, eventSubscriptions,
 } from "@shared/schema";
 import { z } from "zod";
@@ -265,6 +266,29 @@ export async function registerRoutes(server: Server, app: Express): Promise<void
           action: "lead_status_changed",
           metadata: { oldStatus: existing.status, newStatus: parsed.data.status },
         });
+
+        // Auto-convert to client when lead is closed (won)
+        if (parsed.data.status === "closed") {
+          const existingClient = await storage.getClientByLead(req.params.id);
+          if (!existingClient) {
+            const client = await storage.createClient({
+              businessId: existing.businessId,
+              leadId: existing.id,
+              organizationId: existing.organizationId,
+              status: "active",
+              monthlyRevenue: 0,
+              contractStart: new Date(),
+            });
+
+            await storage.createActivityLog({
+              actorType: "system",
+              actorId: "auto-convert",
+              leadId: req.params.id,
+              action: "lead_auto_converted_to_client",
+              metadata: { clientId: client.id },
+            });
+          }
+        }
       }
 
       res.json(updated);
@@ -1036,6 +1060,329 @@ export async function registerRoutes(server: Server, app: Express): Promise<void
     } catch (error) {
       console.error("Error analyzing objection:", error);
       res.status(500).json({ error: "Failed to analyze objection" });
+    }
+  });
+
+  // ============================================================
+  // CLIENT ENDPOINTS
+  // ============================================================
+
+  app.get("/api/clients", async (req, res) => {
+    try {
+      const clients = await storage.getAllClients();
+      const enrichedClients = await Promise.all(
+        clients.map(async (client) => {
+          const business = await storage.getBusiness(client.businessId);
+          const assets = await storage.getAssetsByClient(client.id);
+          return {
+            ...client,
+            business,
+            assetCount: assets.length,
+            totalAssetCost: assets.reduce((sum, a) => sum + (a.cost || 0), 0),
+          };
+        })
+      );
+      res.json(enrichedClients);
+    } catch (error) {
+      console.error("Error fetching clients:", error);
+      res.status(500).json({ error: "Failed to fetch clients" });
+    }
+  });
+
+  app.get("/api/clients/:id", async (req, res) => {
+    try {
+      const client = await storage.getClient(req.params.id);
+      if (!client) {
+        return res.status(404).json({ error: "Client not found" });
+      }
+      const business = await storage.getBusiness(client.businessId);
+      const assets = await storage.getAssetsByClient(client.id);
+      const notes = await storage.getNotesByClient(client.id);
+      const contacts = business ? await storage.getContactsByBusiness(business.id) : [];
+      res.json({ ...client, business, assets, notes, contacts });
+    } catch (error) {
+      console.error("Error fetching client:", error);
+      res.status(500).json({ error: "Failed to fetch client" });
+    }
+  });
+
+  const createClientSchema = insertClientSchema.extend({
+    status: z.enum(clientStatusEnum).optional(),
+  });
+
+  app.post("/api/clients", async (req, res) => {
+    try {
+      const parsed = createClientSchema.parse(req.body);
+      const client = await storage.createClient(parsed);
+      res.status(201).json(client);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating client:", error);
+      res.status(500).json({ error: "Failed to create client" });
+    }
+  });
+
+  const updateClientSchema = z.object({
+    status: z.enum(clientStatusEnum).optional(),
+    monthlyRevenue: z.number().optional(),
+    contractStart: z.string().datetime().optional().nullable(),
+    contractEnd: z.string().datetime().optional().nullable(),
+    notes: z.string().optional().nullable(),
+  });
+
+  app.patch("/api/clients/:id", async (req, res) => {
+    try {
+      const parsed = updateClientSchema.parse(req.body);
+      const updated = await storage.updateClient(req.params.id, {
+        ...parsed,
+        contractStart: parsed.contractStart ? new Date(parsed.contractStart) : undefined,
+        contractEnd: parsed.contractEnd ? new Date(parsed.contractEnd) : undefined,
+      });
+      if (!updated) {
+        return res.status(404).json({ error: "Client not found" });
+      }
+      res.json(updated);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error updating client:", error);
+      res.status(500).json({ error: "Failed to update client" });
+    }
+  });
+
+  app.delete("/api/clients/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteClient(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Client not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting client:", error);
+      res.status(500).json({ error: "Failed to delete client" });
+    }
+  });
+
+  // Convert lead to client
+  const convertLeadSchema = z.object({
+    monthlyRevenue: z.number().optional().default(0),
+    contractStart: z.string().datetime().optional(),
+    notes: z.string().optional().nullable(),
+  });
+
+  app.post("/api/leads/:id/convert", async (req, res) => {
+    try {
+      const parsed = convertLeadSchema.parse(req.body);
+      
+      const lead = await storage.getLead(req.params.id);
+      if (!lead) {
+        return res.status(404).json({ error: "Lead not found" });
+      }
+
+      // Check if client already exists for this lead
+      const existingClient = await storage.getClientByLead(lead.id);
+      if (existingClient) {
+        return res.status(400).json({ error: "Lead already converted to client", clientId: existingClient.id });
+      }
+
+      // Create client from lead
+      const client = await storage.createClient({
+        businessId: lead.businessId,
+        leadId: lead.id,
+        organizationId: lead.organizationId,
+        status: "active",
+        monthlyRevenue: parsed.monthlyRevenue || 0,
+        contractStart: parsed.contractStart ? new Date(parsed.contractStart) : new Date(),
+        notes: parsed.notes || null,
+      });
+
+      // Update lead status to closed
+      await storage.updateLead(lead.id, { status: "closed" });
+
+      await storage.createActivityLog({
+        actorType: "user",
+        actorId: "system",
+        leadId: lead.id,
+        action: "lead_converted_to_client",
+        metadata: { clientId: client.id },
+      });
+
+      res.status(201).json(client);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error converting lead to client:", error);
+      res.status(500).json({ error: "Failed to convert lead to client" });
+    }
+  });
+
+  // ============================================================
+  // CLIENT ASSET ENDPOINTS
+  // ============================================================
+
+  app.get("/api/assets", async (req, res) => {
+    try {
+      const assets = await storage.getAllClientAssets();
+      const enrichedAssets = await Promise.all(
+        assets.map(async (asset) => {
+          const client = await storage.getClient(asset.clientId);
+          const business = client ? await storage.getBusiness(client.businessId) : null;
+          return { ...asset, client, clientName: business?.name };
+        })
+      );
+      res.json(enrichedAssets);
+    } catch (error) {
+      console.error("Error fetching assets:", error);
+      res.status(500).json({ error: "Failed to fetch assets" });
+    }
+  });
+
+  app.get("/api/assets/expiring", async (req, res) => {
+    try {
+      const days = parseInt(req.query.days as string) || 30;
+      const assets = await storage.getExpiringAssets(days);
+      const enrichedAssets = await Promise.all(
+        assets.map(async (asset) => {
+          const client = await storage.getClient(asset.clientId);
+          const business = client ? await storage.getBusiness(client.businessId) : null;
+          return { ...asset, client, clientName: business?.name };
+        })
+      );
+      res.json(enrichedAssets);
+    } catch (error) {
+      console.error("Error fetching expiring assets:", error);
+      res.status(500).json({ error: "Failed to fetch expiring assets" });
+    }
+  });
+
+  app.get("/api/clients/:clientId/assets", async (req, res) => {
+    try {
+      const assets = await storage.getAssetsByClient(req.params.clientId);
+      res.json(assets);
+    } catch (error) {
+      console.error("Error fetching client assets:", error);
+      res.status(500).json({ error: "Failed to fetch client assets" });
+    }
+  });
+
+  const createAssetSchema = insertClientAssetSchema.extend({
+    type: z.enum(assetTypeEnum),
+    status: z.enum(assetStatusEnum).optional(),
+    renewalDate: z.string().datetime().optional().nullable(),
+    expiryDate: z.string().datetime().optional().nullable(),
+  });
+
+  app.post("/api/assets", async (req, res) => {
+    try {
+      const parsed = createAssetSchema.parse(req.body);
+      const asset = await storage.createClientAsset({
+        ...parsed,
+        renewalDate: parsed.renewalDate ? new Date(parsed.renewalDate) : null,
+        expiryDate: parsed.expiryDate ? new Date(parsed.expiryDate) : null,
+      });
+      res.status(201).json(asset);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating asset:", error);
+      res.status(500).json({ error: "Failed to create asset" });
+    }
+  });
+
+  const updateAssetSchema = z.object({
+    name: z.string().optional(),
+    type: z.enum(assetTypeEnum).optional(),
+    provider: z.string().optional().nullable(),
+    status: z.enum(assetStatusEnum).optional(),
+    cost: z.number().optional(),
+    billingCycle: z.string().optional().nullable(),
+    renewalDate: z.string().datetime().optional().nullable(),
+    expiryDate: z.string().datetime().optional().nullable(),
+    loginUrl: z.string().optional().nullable(),
+    username: z.string().optional().nullable(),
+    notes: z.string().optional().nullable(),
+  });
+
+  app.patch("/api/assets/:id", async (req, res) => {
+    try {
+      const parsed = updateAssetSchema.parse(req.body);
+      const updated = await storage.updateClientAsset(req.params.id, {
+        ...parsed,
+        renewalDate: parsed.renewalDate ? new Date(parsed.renewalDate) : undefined,
+        expiryDate: parsed.expiryDate ? new Date(parsed.expiryDate) : undefined,
+      });
+      if (!updated) {
+        return res.status(404).json({ error: "Asset not found" });
+      }
+      res.json(updated);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error updating asset:", error);
+      res.status(500).json({ error: "Failed to update asset" });
+    }
+  });
+
+  app.delete("/api/assets/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteClientAsset(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Asset not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting asset:", error);
+      res.status(500).json({ error: "Failed to delete asset" });
+    }
+  });
+
+  // ============================================================
+  // CLIENT NOTES ENDPOINTS
+  // ============================================================
+
+  app.get("/api/clients/:clientId/notes", async (req, res) => {
+    try {
+      const notes = await storage.getNotesByClient(req.params.clientId);
+      res.json(notes);
+    } catch (error) {
+      console.error("Error fetching client notes:", error);
+      res.status(500).json({ error: "Failed to fetch client notes" });
+    }
+  });
+
+  app.post("/api/clients/:clientId/notes", async (req, res) => {
+    try {
+      const parsed = insertClientNoteSchema.parse({
+        ...req.body,
+        clientId: req.params.clientId,
+      });
+      const note = await storage.createClientNote(parsed);
+      res.status(201).json(note);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Validation error", details: error.errors });
+      }
+      console.error("Error creating note:", error);
+      res.status(500).json({ error: "Failed to create note" });
+    }
+  });
+
+  app.delete("/api/notes/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteClientNote(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Note not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting note:", error);
+      res.status(500).json({ error: "Failed to delete note" });
     }
   });
 }

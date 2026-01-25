@@ -713,3 +713,89 @@ export const agentErrorPayload = z.object({
   error_message: z.string(),
   recoverable: z.boolean(),
 });
+
+// ============================================================
+// CLIENT (converted leads who are paying customers)
+// ============================================================
+export const clientStatusEnum = ["active", "inactive", "churned", "prospect"] as const;
+export type ClientStatus = typeof clientStatusEnum[number];
+
+export const clients = pgTable("clients", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  businessId: varchar("business_id").notNull(),
+  leadId: varchar("lead_id"),
+  organizationId: varchar("organization_id"),
+  status: text("status").notNull().default("active"),
+  monthlyRevenue: integer("monthly_revenue").default(0),
+  contractStart: timestamp("contract_start"),
+  contractEnd: timestamp("contract_end"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const insertClientSchema = createInsertSchema(clients).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertClient = z.infer<typeof insertClientSchema>;
+export type Client = typeof clients.$inferSelect;
+
+// ============================================================
+// CLIENT ASSET (domains, hosting, subscriptions, etc.)
+// ============================================================
+export const assetTypeEnum = ["domain", "hosting", "subscription", "email", "ssl", "other"] as const;
+export type AssetType = typeof assetTypeEnum[number];
+
+export const assetStatusEnum = ["active", "expiring_soon", "expired", "cancelled"] as const;
+export type AssetStatus = typeof assetStatusEnum[number];
+
+export const clientAssets = pgTable("client_assets", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  clientId: varchar("client_id").notNull(),
+  type: text("type").notNull(),
+  name: text("name").notNull(),
+  provider: text("provider"),
+  status: text("status").notNull().default("active"),
+  cost: integer("cost").default(0),
+  billingCycle: text("billing_cycle"),
+  renewalDate: timestamp("renewal_date"),
+  expiryDate: timestamp("expiry_date"),
+  loginUrl: text("login_url"),
+  username: text("username"),
+  notes: text("notes"),
+  metadata: jsonb("metadata"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const insertClientAssetSchema = createInsertSchema(clientAssets).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertClientAsset = z.infer<typeof insertClientAssetSchema>;
+export type ClientAsset = typeof clientAssets.$inferSelect;
+
+// ============================================================
+// CLIENT NOTE / ACTIVITY
+// ============================================================
+export const clientNotes = pgTable("client_notes", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  clientId: varchar("client_id").notNull(),
+  authorId: varchar("author_id"),
+  authorType: text("author_type").default("user"),
+  content: text("content").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertClientNoteSchema = createInsertSchema(clientNotes).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertClientNote = z.infer<typeof insertClientNoteSchema>;
+export type ClientNote = typeof clientNotes.$inferSelect;

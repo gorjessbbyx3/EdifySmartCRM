@@ -9,6 +9,8 @@ import {
   Zap,
   Database,
   Radio,
+  Building2,
+  Globe,
 } from "lucide-react";
 import {
   Sidebar,
@@ -35,6 +37,16 @@ const mainNavItems = [
     url: "/leads",
     icon: Users,
     badge: "Pipeline",
+  },
+  {
+    title: "Clients",
+    url: "/clients",
+    icon: Building2,
+  },
+  {
+    title: "Assets",
+    url: "/assets",
+    icon: Globe,
   },
   {
     title: "AI Agents",

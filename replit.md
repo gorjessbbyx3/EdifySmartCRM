@@ -63,6 +63,11 @@ Core entities defined in `shared/schema.ts`:
 **External Integration:**
 - **ExternalContact/ExternalConversation**: Data synced from Edify Limited CRM API
 
+**Client Management (converted leads):**
+- **Client**: Converted leads with businessId, leadId, status (active/inactive/churned), monthlyRevenue, contractStart/End
+- **ClientAsset**: Track client assets - domains, hosting, subscriptions, email, SSL with provider, cost, billingCycle, renewalDate, expiryDate
+- **ClientNote**: Notes and activity history for clients
+
 ### AI Agent System
 Six predefined agent types orchestrate autonomous workflows:
 1. **Crawler Agent**: Discovers businesses from Google Maps, Yelp, registries → Creates Business and Lead
@@ -110,8 +115,26 @@ Six predefined agent types orchestrate autonomous workflows:
 - `GET /api/leads` - List leads with enriched business data
 - `GET /api/leads/:id` - Get lead with business, contacts, onlinePresence
 - `POST /api/leads` - Create lead (with nested business object)
-- `PATCH /api/leads/:id` - Update lead status/score
+- `PATCH /api/leads/:id` - Update lead status/score (auto-converts to client on "closed")
 - `DELETE /api/leads/:id` - Delete lead
+- `POST /api/leads/:id/convert` - Manually convert lead to client
+
+### Clients
+- `GET /api/clients` - List all clients with business, asset count, revenue
+- `GET /api/clients/:id` - Get client with business, assets, notes, contacts
+- `POST /api/clients` - Create client
+- `PATCH /api/clients/:id` - Update client status/revenue
+- `DELETE /api/clients/:id` - Delete client
+- `GET /api/clients/:clientId/notes` - Get client notes
+- `POST /api/clients/:clientId/notes` - Add client note
+
+### Client Assets
+- `GET /api/assets` - List all assets with client info
+- `GET /api/assets/expiring` - List assets expiring within N days (query: ?days=30)
+- `GET /api/clients/:clientId/assets` - Get assets for specific client
+- `POST /api/assets` - Create asset (requires clientId)
+- `PATCH /api/assets/:id` - Update asset
+- `DELETE /api/assets/:id` - Delete asset
 
 ### Agents
 - `GET /api/agents` - List all agents

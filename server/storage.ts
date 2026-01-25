@@ -20,6 +20,9 @@ import {
   ExternalConversation, InsertExternalConversation,
   Event, InsertEvent,
   CallerAgentState, InsertCallerAgentState,
+  Client, InsertClient,
+  ClientAsset, InsertClientAsset,
+  ClientNote, InsertClientNote,
   agentDefinitions,
 } from "@shared/schema";
 
@@ -143,6 +146,29 @@ export interface IStorage {
   getCallerAgentState(callId: string): Promise<CallerAgentState | undefined>;
   createCallerAgentState(state: InsertCallerAgentState): Promise<CallerAgentState>;
   updateCallerAgentState(callId: string, data: Partial<InsertCallerAgentState>): Promise<CallerAgentState | undefined>;
+
+  // Clients
+  getAllClients(): Promise<Client[]>;
+  getClient(id: string): Promise<Client | undefined>;
+  getClientByBusiness(businessId: string): Promise<Client | undefined>;
+  getClientByLead(leadId: string): Promise<Client | undefined>;
+  createClient(client: InsertClient): Promise<Client>;
+  updateClient(id: string, data: Partial<InsertClient>): Promise<Client | undefined>;
+  deleteClient(id: string): Promise<boolean>;
+
+  // Client Assets
+  getAllClientAssets(): Promise<ClientAsset[]>;
+  getClientAsset(id: string): Promise<ClientAsset | undefined>;
+  getAssetsByClient(clientId: string): Promise<ClientAsset[]>;
+  getExpiringAssets(daysAhead: number): Promise<ClientAsset[]>;
+  createClientAsset(asset: InsertClientAsset): Promise<ClientAsset>;
+  updateClientAsset(id: string, data: Partial<InsertClientAsset>): Promise<ClientAsset | undefined>;
+  deleteClientAsset(id: string): Promise<boolean>;
+
+  // Client Notes
+  getNotesByClient(clientId: string): Promise<ClientNote[]>;
+  createClientNote(note: InsertClientNote): Promise<ClientNote>;
+  deleteClientNote(id: string): Promise<boolean>;
 }
 
 export class MemStorage implements IStorage {
@@ -166,6 +192,9 @@ export class MemStorage implements IStorage {
   private externalConversations: Map<string, ExternalConversation> = new Map();
   private events: Map<string, Event> = new Map();
   private callerAgentStates: Map<string, CallerAgentState> = new Map();
+  private clients: Map<string, Client> = new Map();
+  private clientAssets: Map<string, ClientAsset> = new Map();
+  private clientNotes: Map<string, ClientNote> = new Map();
 
   constructor() {
     this.seedData();
@@ -835,6 +864,138 @@ export class MemStorage implements IStorage {
     const updated: CallerAgentState = { ...existing, ...data, updatedAt: new Date() };
     this.callerAgentStates.set(existing.id, updated);
     return updated;
+  }
+
+  // Clients
+  async getAllClients(): Promise<Client[]> {
+    return Array.from(this.clients.values());
+  }
+
+  async getClient(id: string): Promise<Client | undefined> {
+    return this.clients.get(id);
+  }
+
+  async getClientByBusiness(businessId: string): Promise<Client | undefined> {
+    return Array.from(this.clients.values()).find((c) => c.businessId === businessId);
+  }
+
+  async getClientByLead(leadId: string): Promise<Client | undefined> {
+    return Array.from(this.clients.values()).find((c) => c.leadId === leadId);
+  }
+
+  async createClient(client: InsertClient): Promise<Client> {
+    const id = randomUUID();
+    const newClient: Client = {
+      id,
+      businessId: client.businessId,
+      leadId: client.leadId ?? null,
+      organizationId: client.organizationId ?? null,
+      status: client.status ?? "active",
+      monthlyRevenue: client.monthlyRevenue ?? 0,
+      contractStart: client.contractStart ?? null,
+      contractEnd: client.contractEnd ?? null,
+      notes: client.notes ?? null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    this.clients.set(id, newClient);
+    return newClient;
+  }
+
+  async updateClient(id: string, data: Partial<InsertClient>): Promise<Client | undefined> {
+    const existing = this.clients.get(id);
+    if (!existing) return undefined;
+    const updated: Client = { ...existing, ...data, updatedAt: new Date() };
+    this.clients.set(id, updated);
+    return updated;
+  }
+
+  async deleteClient(id: string): Promise<boolean> {
+    return this.clients.delete(id);
+  }
+
+  // Client Assets
+  async getAllClientAssets(): Promise<ClientAsset[]> {
+    return Array.from(this.clientAssets.values());
+  }
+
+  async getClientAsset(id: string): Promise<ClientAsset | undefined> {
+    return this.clientAssets.get(id);
+  }
+
+  async getAssetsByClient(clientId: string): Promise<ClientAsset[]> {
+    return Array.from(this.clientAssets.values()).filter((a) => a.clientId === clientId);
+  }
+
+  async getExpiringAssets(daysAhead: number): Promise<ClientAsset[]> {
+    const now = new Date();
+    const futureDate = new Date(now.getTime() + daysAhead * 24 * 60 * 60 * 1000);
+    return Array.from(this.clientAssets.values()).filter((a) => {
+      if (a.expiryDate && a.expiryDate <= futureDate && a.expiryDate >= now) return true;
+      if (a.renewalDate && a.renewalDate <= futureDate && a.renewalDate >= now) return true;
+      return false;
+    });
+  }
+
+  async createClientAsset(asset: InsertClientAsset): Promise<ClientAsset> {
+    const id = randomUUID();
+    const newAsset: ClientAsset = {
+      id,
+      clientId: asset.clientId,
+      type: asset.type,
+      name: asset.name,
+      provider: asset.provider ?? null,
+      status: asset.status ?? "active",
+      cost: asset.cost ?? 0,
+      billingCycle: asset.billingCycle ?? null,
+      renewalDate: asset.renewalDate ?? null,
+      expiryDate: asset.expiryDate ?? null,
+      loginUrl: asset.loginUrl ?? null,
+      username: asset.username ?? null,
+      notes: asset.notes ?? null,
+      metadata: asset.metadata ?? null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    this.clientAssets.set(id, newAsset);
+    return newAsset;
+  }
+
+  async updateClientAsset(id: string, data: Partial<InsertClientAsset>): Promise<ClientAsset | undefined> {
+    const existing = this.clientAssets.get(id);
+    if (!existing) return undefined;
+    const updated: ClientAsset = { ...existing, ...data, updatedAt: new Date() };
+    this.clientAssets.set(id, updated);
+    return updated;
+  }
+
+  async deleteClientAsset(id: string): Promise<boolean> {
+    return this.clientAssets.delete(id);
+  }
+
+  // Client Notes
+  async getNotesByClient(clientId: string): Promise<ClientNote[]> {
+    return Array.from(this.clientNotes.values())
+      .filter((n) => n.clientId === clientId)
+      .sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0));
+  }
+
+  async createClientNote(note: InsertClientNote): Promise<ClientNote> {
+    const id = randomUUID();
+    const newNote: ClientNote = {
+      id,
+      clientId: note.clientId,
+      authorId: note.authorId ?? null,
+      authorType: note.authorType ?? "user",
+      content: note.content,
+      createdAt: new Date(),
+    };
+    this.clientNotes.set(id, newNote);
+    return newNote;
+  }
+
+  async deleteClientNote(id: string): Promise<boolean> {
+    return this.clientNotes.delete(id);
   }
 }
 
