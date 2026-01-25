@@ -210,6 +210,14 @@ export async function registerRoutes(server: Server, app: Express): Promise<void
 
       const lead = await storage.createLead(parsed.data);
       
+      // Emit LEAD_CREATED event
+      await eventBus.emit("LEAD_CREATED", {
+        lead_id: lead.id,
+        business_id: lead.businessId,
+        organization_id: lead.organizationId,
+        initial_score: lead.score,
+      }, "user-ui");
+
       await storage.createActivityLog({
         actorType: "user",
         actorId: null,
@@ -240,6 +248,14 @@ export async function registerRoutes(server: Server, app: Express): Promise<void
       const updated = await storage.updateLead(req.params.id, parsed.data);
 
       if (parsed.data.status && parsed.data.status !== existing.status) {
+        // Emit LEAD_STATUS_UPDATED event
+        await eventBus.emit("LEAD_STATUS_UPDATED", {
+          lead_id: req.params.id,
+          previous_status: existing.status,
+          new_status: parsed.data.status,
+          reason: "User manual update",
+        }, "user-ui");
+
         await storage.createActivityLog({
           actorType: "user",
           actorId: null,
