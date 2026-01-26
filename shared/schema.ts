@@ -131,6 +131,8 @@ export const businesses = pgTable("businesses", {
   state: text("state"),
   zip: text("zip"),
   country: text("country").default("USA"),
+  phone: text("phone"),
+  website: text("website"),
   source: text("source").notNull().default("manual"),
   createdAt: timestamp("created_at").defaultNow(),
 });
