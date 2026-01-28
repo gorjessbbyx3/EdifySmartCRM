@@ -70,7 +70,7 @@ Core entities defined in `shared/schema.ts`:
 
 ### AI Agent System
 Six predefined agent types orchestrate autonomous workflows:
-1. **Crawler Agent**: Discovers businesses from Google Maps, Yelp, registries → Creates Business and Lead
+1. **Crawler Agent**: Discovers REAL businesses from Google Places API and Yelp Fusion API → Creates Business and Lead with phone/website data
 2. **Verification Agent**: Performs Online Presence Checks → Updates Lead status to verified
 3. **Contact Agent**: Extracts and creates Contact records for businesses
 4. **Caller Agent**: Makes AI-powered calls → Creates Call, CallTranscript, CallOutcome
@@ -85,7 +85,7 @@ Six predefined agent types orchestrate autonomous workflows:
 ## External Dependencies
 
 ### Database
-- **In-Memory (MVP)**: MemStorage class in `server/storage.ts` with sample Hawaii business data
+- **In-Memory (MVP)**: MemStorage class in `server/storage.ts` - starts clean with NO sample data
 - **PostgreSQL (Future)**: Schema ready with Drizzle ORM, migrations in `/migrations`
 
 ### External API Integration
