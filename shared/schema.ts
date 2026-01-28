@@ -148,15 +148,16 @@ export type Business = typeof businesses.$inferSelect;
 // ============================================================
 // LEAD
 // ============================================================
-export const leadStatusEnum = ["new", "verified", "contacted", "qualified", "closed"] as const;
+export const leadStatusEnum = ["new", "verified", "contacted", "qualified", "closed", "archived"] as const;
 export type LeadStatus = typeof leadStatusEnum[number];
 
 export const pipelineStages = [
-  { id: "new", label: "New", color: "blue", description: "Newly discovered leads" },
-  { id: "verified", label: "Verified", color: "cyan", description: "Online presence verified" },
+  { id: "new", label: "Discovered", color: "blue", description: "Newly discovered leads" },
+  { id: "verified", label: "Needs Help", color: "cyan", description: "Weak online presence - good prospect" },
   { id: "contacted", label: "Contacted", color: "yellow", description: "Initial contact made" },
   { id: "qualified", label: "Qualified", color: "green", description: "Qualified as opportunity" },
   { id: "closed", label: "Closed", color: "purple", description: "Deal closed" },
+  { id: "archived", label: "Archived", color: "gray", description: "Has strong online presence - not a prospect" },
 ] as const;
 
 export const leads = pgTable("leads", {

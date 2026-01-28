@@ -55,6 +55,8 @@ import {
   UserCheck,
   UserX,
   ExternalLink,
+  Archive,
+  AlertTriangle,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -253,21 +255,19 @@ function LeadRow({
 
 function LeadStats({ leads, contacts }: { leads: EnrichedLead[]; contacts: Contact[] }) {
   const newLeads = leads.filter(l => l.status === "new").length;
-  const verifiedLeads = leads.filter(l => l.status === "verified").length;
+  const needsHelpLeads = leads.filter(l => l.status === "verified").length;
   const contactedLeads = leads.filter(l => l.status === "contacted").length;
   const qualifiedLeads = leads.filter(l => l.status === "qualified").length;
   const closedLeads = leads.filter(l => l.status === "closed").length;
+  const archivedLeads = leads.filter(l => l.status === "archived").length;
   
   const leadsWithContacts = leads.filter(l => {
     const businessId = l.business?.id;
     return businessId && contacts.some(c => c.businessId === businessId);
   }).length;
-  
-  const leadsWithPhone = leads.filter(l => l.business?.phone).length;
-  const leadsNoContact = leads.length - leadsWithContacts - (leadsWithPhone - leadsWithContacts);
 
   return (
-    <div className="grid gap-4 md:grid-cols-6">
+    <div className="grid gap-4 md:grid-cols-7">
       <Card>
         <CardContent className="pt-4 pb-4">
           <div className="flex items-center gap-3">
@@ -284,12 +284,12 @@ function LeadStats({ leads, contacts }: { leads: EnrichedLead[]; contacts: Conta
       <Card>
         <CardContent className="pt-4 pb-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-cyan-100 dark:bg-cyan-900/30">
-              <CheckCircle2 className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-orange-100 dark:bg-orange-900/30">
+              <AlertTriangle className="h-4 w-4 text-orange-600 dark:text-orange-400" />
             </div>
             <div>
-              <p className="text-xl font-bold">{verifiedLeads}</p>
-              <p className="text-xs text-muted-foreground">Verified</p>
+              <p className="text-xl font-bold">{needsHelpLeads}</p>
+              <p className="text-xs text-muted-foreground">Needs Help</p>
             </div>
           </div>
         </CardContent>
@@ -336,12 +336,25 @@ function LeadStats({ leads, contacts }: { leads: EnrichedLead[]; contacts: Conta
       <Card>
         <CardContent className="pt-4 pb-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-green-100 dark:bg-green-900/30">
-              <UserCheck className="h-4 w-4 text-green-600 dark:text-green-400" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-teal-100 dark:bg-teal-900/30">
+              <UserCheck className="h-4 w-4 text-teal-600 dark:text-teal-400" />
             </div>
             <div>
               <p className="text-xl font-bold">{leadsWithContacts}</p>
               <p className="text-xs text-muted-foreground">Has Contacts</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardContent className="pt-4 pb-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-gray-100 dark:bg-gray-800/50">
+              <Archive className="h-4 w-4 text-gray-600 dark:text-gray-400" />
+            </div>
+            <div>
+              <p className="text-xl font-bold">{archivedLeads}</p>
+              <p className="text-xs text-muted-foreground">Archived</p>
             </div>
           </div>
         </CardContent>
@@ -519,6 +532,8 @@ export default function Leads() {
         return allLeads.filter(l => l.status === "qualified");
       case "closed":
         return allLeads.filter(l => l.status === "closed");
+      case "archived":
+        return allLeads.filter(l => l.status === "archived");
       case "has-contact":
         return allLeads.filter(l => {
           const businessId = l.business?.id;
@@ -531,7 +546,7 @@ export default function Leads() {
           return !hasContact && !l.business?.phone;
         });
       default:
-        return allLeads;
+        return allLeads.filter(l => l.status !== "archived");
     }
   };
 
@@ -693,15 +708,15 @@ export default function Leads() {
         <CardHeader className="pb-3">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-              <TabsList className="grid w-full grid-cols-4 lg:grid-cols-8">
+              <TabsList className="grid w-full grid-cols-4 lg:grid-cols-9">
                 <TabsTrigger value="all" data-testid="tab-all">
-                  All ({allLeads.length})
+                  All ({allLeads.filter(l => l.status !== "archived").length})
                 </TabsTrigger>
                 <TabsTrigger value="new" data-testid="tab-new">
                   Discovered ({allLeads.filter(l => l.status === "new").length})
                 </TabsTrigger>
                 <TabsTrigger value="verified" data-testid="tab-verified">
-                  Verified ({allLeads.filter(l => l.status === "verified").length})
+                  Needs Help ({allLeads.filter(l => l.status === "verified").length})
                 </TabsTrigger>
                 <TabsTrigger value="contacted" data-testid="tab-contacted">
                   Contacted ({allLeads.filter(l => l.status === "contacted").length})
@@ -710,13 +725,16 @@ export default function Leads() {
                   Qualified ({allLeads.filter(l => l.status === "qualified").length})
                 </TabsTrigger>
                 <TabsTrigger value="closed" data-testid="tab-closed">
-                  Closed ({allLeads.filter(l => l.status === "closed").length})
+                  Won ({allLeads.filter(l => l.status === "closed").length})
                 </TabsTrigger>
                 <TabsTrigger value="has-contact" data-testid="tab-has-contact">
                   Has Contact
                 </TabsTrigger>
                 <TabsTrigger value="no-contact" data-testid="tab-no-contact">
                   No Contact
+                </TabsTrigger>
+                <TabsTrigger value="archived" data-testid="tab-archived">
+                  Archived ({allLeads.filter(l => l.status === "archived").length})
                 </TabsTrigger>
               </TabsList>
             </Tabs>
