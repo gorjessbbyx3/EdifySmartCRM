@@ -383,6 +383,8 @@ export class MemStorage implements IStorage {
       state: insertBusiness.state ?? null,
       zip: insertBusiness.zip ?? null,
       country: insertBusiness.country ?? null,
+      phone: insertBusiness.phone ?? null,
+      website: insertBusiness.website ?? null,
       source: insertBusiness.source ?? "manual",
       createdAt: new Date() 
     };
