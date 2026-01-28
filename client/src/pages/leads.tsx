@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table,
   TableBody,
@@ -40,7 +41,6 @@ import {
 import {
   Plus,
   Search,
-  Filter,
   MoreHorizontal,
   Building2,
   Phone,
@@ -48,6 +48,13 @@ import {
   MapPin,
   User,
   Users,
+  Globe,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  UserCheck,
+  UserX,
+  ExternalLink,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -61,10 +68,14 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { Lead, Business } from "@shared/schema";
+import type { Lead, Business, Contact } from "@shared/schema";
 import { pipelineStages, businessSourceEnum } from "@shared/schema";
 
-type EnrichedLead = Lead & { business: Business | null };
+type EnrichedLead = Lead & { 
+  business: Business | null;
+  contacts?: Contact[];
+  hasContacts?: boolean;
+};
 
 const createLeadSchema = z.object({
   name: z.string().min(1, "Business name is required"),
@@ -95,8 +106,44 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
-function LeadRow({ lead, onStatusChange }: { lead: EnrichedLead; onStatusChange: (id: string, status: string) => void }) {
+function ContactStatusBadge({ hasContacts, hasPhone }: { hasContacts: boolean; hasPhone: boolean }) {
+  if (hasContacts) {
+    return (
+      <Badge className="bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400 border-0">
+        <UserCheck className="h-3 w-3 mr-1" />
+        Has Contact
+      </Badge>
+    );
+  }
+  if (hasPhone) {
+    return (
+      <Badge className="bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400 border-0">
+        <Phone className="h-3 w-3 mr-1" />
+        Phone Only
+      </Badge>
+    );
+  }
+  return (
+    <Badge className="bg-gray-100 text-gray-800 dark:bg-gray-900/30 dark:text-gray-400 border-0">
+      <UserX className="h-3 w-3 mr-1" />
+      No Contact
+    </Badge>
+  );
+}
+
+function LeadRow({ 
+  lead, 
+  onStatusChange,
+  contacts 
+}: { 
+  lead: EnrichedLead; 
+  onStatusChange: (id: string, status: string) => void;
+  contacts: Contact[];
+}) {
   const business = lead.business;
+  const leadContacts = contacts.filter(c => c.businessId === business?.id);
+  const hasContacts = leadContacts.length > 0;
+  const hasPhone = !!(business?.phone);
   
   return (
     <TableRow data-testid={`lead-row-${lead.id}`}>
@@ -122,9 +169,34 @@ function LeadRow({ lead, onStatusChange }: { lead: EnrichedLead; onStatusChange:
         </div>
       </TableCell>
       <TableCell>
-        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-muted text-xs font-medium">
-          {lead.score || 0}
+        <div className="flex flex-col gap-1">
+          {business?.phone && (
+            <div className="flex items-center gap-1 text-xs">
+              <Phone className="h-3 w-3 text-muted-foreground" />
+              <span>{business.phone}</span>
+            </div>
+          )}
+          {business?.website && (
+            <div className="flex items-center gap-1 text-xs">
+              <Globe className="h-3 w-3 text-muted-foreground" />
+              <a 
+                href={business.website} 
+                target="_blank" 
+                rel="noopener noreferrer" 
+                className="text-muted-foreground hover:underline truncate max-w-[150px]"
+                data-testid={`link-website-${lead.id}`}
+              >
+                {business.website.replace(/^https?:\/\//, '').split('/')[0]}
+              </a>
+            </div>
+          )}
+          {!business?.phone && !business?.website && (
+            <span className="text-xs text-muted-foreground">No contact info</span>
+          )}
         </div>
+      </TableCell>
+      <TableCell>
+        <ContactStatusBadge hasContacts={hasContacts} hasPhone={hasPhone} />
       </TableCell>
       <TableCell>
         <StatusBadge status={lead.status || "new"} />
@@ -170,7 +242,7 @@ function LeadRow({ lead, onStatusChange }: { lead: EnrichedLead; onStatusChange:
               onClick={() => onStatusChange(lead.id, "closed")}
               data-testid={`menu-mark-closed-${lead.id}`}
             >
-              Mark as Closed
+              Mark as Closed (Won)
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -179,14 +251,186 @@ function LeadRow({ lead, onStatusChange }: { lead: EnrichedLead; onStatusChange:
   );
 }
 
+function LeadStats({ leads, contacts }: { leads: EnrichedLead[]; contacts: Contact[] }) {
+  const newLeads = leads.filter(l => l.status === "new").length;
+  const verifiedLeads = leads.filter(l => l.status === "verified").length;
+  const contactedLeads = leads.filter(l => l.status === "contacted").length;
+  const qualifiedLeads = leads.filter(l => l.status === "qualified").length;
+  const closedLeads = leads.filter(l => l.status === "closed").length;
+  
+  const leadsWithContacts = leads.filter(l => {
+    const businessId = l.business?.id;
+    return businessId && contacts.some(c => c.businessId === businessId);
+  }).length;
+  
+  const leadsWithPhone = leads.filter(l => l.business?.phone).length;
+  const leadsNoContact = leads.length - leadsWithContacts - (leadsWithPhone - leadsWithContacts);
+
+  return (
+    <div className="grid gap-4 md:grid-cols-6">
+      <Card>
+        <CardContent className="pt-4 pb-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-blue-100 dark:bg-blue-900/30">
+              <Clock className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+            </div>
+            <div>
+              <p className="text-xl font-bold">{newLeads}</p>
+              <p className="text-xs text-muted-foreground">Discovered</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardContent className="pt-4 pb-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-cyan-100 dark:bg-cyan-900/30">
+              <CheckCircle2 className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
+            </div>
+            <div>
+              <p className="text-xl font-bold">{verifiedLeads}</p>
+              <p className="text-xs text-muted-foreground">Verified</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardContent className="pt-4 pb-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-yellow-100 dark:bg-yellow-900/30">
+              <Phone className="h-4 w-4 text-yellow-600 dark:text-yellow-400" />
+            </div>
+            <div>
+              <p className="text-xl font-bold">{contactedLeads}</p>
+              <p className="text-xs text-muted-foreground">Contacted</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardContent className="pt-4 pb-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-purple-100 dark:bg-purple-900/30">
+              <Users className="h-4 w-4 text-purple-600 dark:text-purple-400" />
+            </div>
+            <div>
+              <p className="text-xl font-bold">{qualifiedLeads}</p>
+              <p className="text-xs text-muted-foreground">Qualified</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardContent className="pt-4 pb-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-green-100 dark:bg-green-900/30">
+              <CheckCircle2 className="h-4 w-4 text-green-600 dark:text-green-400" />
+            </div>
+            <div>
+              <p className="text-xl font-bold">{closedLeads}</p>
+              <p className="text-xs text-muted-foreground">Closed/Won</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardContent className="pt-4 pb-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-green-100 dark:bg-green-900/30">
+              <UserCheck className="h-4 w-4 text-green-600 dark:text-green-400" />
+            </div>
+            <div>
+              <p className="text-xl font-bold">{leadsWithContacts}</p>
+              <p className="text-xs text-muted-foreground">Has Contacts</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function LeadsTable({ 
+  leads, 
+  contacts,
+  onStatusChange, 
+  searchQuery,
+  isLoading 
+}: { 
+  leads: EnrichedLead[]; 
+  contacts: Contact[];
+  onStatusChange: (id: string, status: string) => void;
+  searchQuery: string;
+  isLoading: boolean;
+}) {
+  const filteredLeads = leads.filter((lead) => {
+    const businessName = lead.business?.name || "";
+    return businessName.toLowerCase().includes(searchQuery.toLowerCase());
+  });
+
+  if (isLoading) {
+    return (
+      <div className="space-y-3">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <Skeleton key={i} className="h-16 w-full" />
+        ))}
+      </div>
+    );
+  }
+
+  if (filteredLeads.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center py-12 text-center">
+        <Users className="h-12 w-12 text-muted-foreground/30 mb-4" />
+        <h3 className="text-lg font-medium">No leads in this category</h3>
+        <p className="text-sm text-muted-foreground mt-1">
+          Run the Crawler Agent to discover new businesses
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-md border overflow-hidden">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Business</TableHead>
+            <TableHead>Location</TableHead>
+            <TableHead>Contact Info</TableHead>
+            <TableHead>Contact Status</TableHead>
+            <TableHead>Pipeline Status</TableHead>
+            <TableHead>Source</TableHead>
+            <TableHead className="w-[50px]"></TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {filteredLeads.map((lead) => (
+            <LeadRow
+              key={lead.id}
+              lead={lead}
+              contacts={contacts}
+              onStatusChange={onStatusChange}
+            />
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
+
 export default function Leads() {
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [activeTab, setActiveTab] = useState("all");
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const { toast } = useToast();
 
-  const { data: leads, isLoading } = useQuery<EnrichedLead[]>({
+  const { data: leads, isLoading: leadsLoading } = useQuery<EnrichedLead[]>({
     queryKey: ["/api/leads"],
+  });
+
+  const { data: contacts } = useQuery<Contact[]>({
+    queryKey: ["/api/contacts"],
   });
 
   const createLeadMutation = useMutation({
@@ -201,7 +445,8 @@ export default function Leads() {
           industry: data.industry,
           source: data.source,
         },
-        organizationId: "org-hawaii",
+        organizationId: "org-default",
+        status: "new",
       });
       return response.json();
     },
@@ -230,6 +475,7 @@ export default function Leads() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/leads"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/clients"] });
       toast({
         title: "Status updated",
         description: "Lead status has been updated.",
@@ -258,20 +504,46 @@ export default function Leads() {
     updateStatusMutation.mutate({ id, status });
   };
 
-  const filteredLeads = leads?.filter((lead) => {
-    const businessName = lead.business?.name || "";
-    const matchesSearch = businessName.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesStatus = statusFilter === "all" || lead.status === statusFilter;
-    return matchesSearch && matchesStatus;
-  });
+  const allLeads = leads || [];
+  const allContacts = contacts || [];
+
+  const getFilteredLeads = (tab: string) => {
+    switch (tab) {
+      case "new":
+        return allLeads.filter(l => l.status === "new");
+      case "verified":
+        return allLeads.filter(l => l.status === "verified");
+      case "contacted":
+        return allLeads.filter(l => l.status === "contacted");
+      case "qualified":
+        return allLeads.filter(l => l.status === "qualified");
+      case "closed":
+        return allLeads.filter(l => l.status === "closed");
+      case "has-contact":
+        return allLeads.filter(l => {
+          const businessId = l.business?.id;
+          return (businessId && allContacts.some(c => c.businessId === businessId)) || l.business?.phone;
+        });
+      case "no-contact":
+        return allLeads.filter(l => {
+          const businessId = l.business?.id;
+          const hasContact = businessId && allContacts.some(c => c.businessId === businessId);
+          return !hasContact && !l.business?.phone;
+        });
+      default:
+        return allLeads;
+    }
+  };
+
+  const tabLeads = getFilteredLeads(activeTab);
 
   return (
     <div className="flex flex-col gap-6 p-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold" data-testid="text-leads-title">Leads</h1>
+          <h1 className="text-2xl font-bold" data-testid="text-leads-title">Lead Pipeline</h1>
           <p className="text-muted-foreground">
-            Manage your sales pipeline and lead lifecycle
+            Track leads from discovery to conversion
           </p>
         </div>
         <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
@@ -415,87 +687,61 @@ export default function Leads() {
         </Dialog>
       </div>
 
+      <LeadStats leads={allLeads} contacts={allContacts} />
+
       <Card>
-        <CardHeader>
+        <CardHeader className="pb-3">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-2">
-              <CardTitle>All Leads</CardTitle>
-              <Badge variant="secondary">{leads?.length || 0}</Badge>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="relative">
-                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Search leads..."
-                  className="pl-8 w-[250px]"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  data-testid="input-search-leads"
-                />
-              </div>
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-[150px]" data-testid="select-status-filter">
-                  <Filter className="mr-2 h-4 w-4" />
-                  <SelectValue placeholder="Filter" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Status</SelectItem>
-                  {pipelineStages.map((stage) => (
-                    <SelectItem key={stage.id} value={stage.id}>
-                      {stage.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+              <TabsList className="grid w-full grid-cols-4 lg:grid-cols-8">
+                <TabsTrigger value="all" data-testid="tab-all">
+                  All ({allLeads.length})
+                </TabsTrigger>
+                <TabsTrigger value="new" data-testid="tab-new">
+                  Discovered ({allLeads.filter(l => l.status === "new").length})
+                </TabsTrigger>
+                <TabsTrigger value="verified" data-testid="tab-verified">
+                  Verified ({allLeads.filter(l => l.status === "verified").length})
+                </TabsTrigger>
+                <TabsTrigger value="contacted" data-testid="tab-contacted">
+                  Contacted ({allLeads.filter(l => l.status === "contacted").length})
+                </TabsTrigger>
+                <TabsTrigger value="qualified" data-testid="tab-qualified">
+                  Qualified ({allLeads.filter(l => l.status === "qualified").length})
+                </TabsTrigger>
+                <TabsTrigger value="closed" data-testid="tab-closed">
+                  Closed ({allLeads.filter(l => l.status === "closed").length})
+                </TabsTrigger>
+                <TabsTrigger value="has-contact" data-testid="tab-has-contact">
+                  Has Contact
+                </TabsTrigger>
+                <TabsTrigger value="no-contact" data-testid="tab-no-contact">
+                  No Contact
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
           </div>
         </CardHeader>
         <CardContent>
-          {isLoading ? (
-            <div className="space-y-3">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <Skeleton key={i} className="h-16 w-full" />
-              ))}
+          <div className="flex items-center gap-2 mb-4">
+            <div className="relative flex-1 max-w-sm">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Search leads..."
+                className="pl-8"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                data-testid="input-search-leads"
+              />
             </div>
-          ) : filteredLeads && filteredLeads.length > 0 ? (
-            <div className="rounded-md border overflow-hidden">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Business</TableHead>
-                    <TableHead>Location</TableHead>
-                    <TableHead>Score</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Source</TableHead>
-                    <TableHead className="w-[50px]"></TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredLeads.map((lead) => (
-                    <LeadRow
-                      key={lead.id}
-                      lead={lead}
-                      onStatusChange={handleStatusChange}
-                    />
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          ) : (
-            <div className="flex flex-col items-center justify-center py-12 text-center">
-              <Users className="h-16 w-16 text-muted-foreground/30 mb-4" />
-              <h3 className="text-lg font-medium">No leads found</h3>
-              <p className="text-sm text-muted-foreground mt-1 max-w-sm">
-                {searchQuery || statusFilter !== "all"
-                  ? "Try adjusting your search or filter criteria"
-                  : "Get started by adding your first lead or running the crawler agent"}
-              </p>
-              <Button className="mt-4" onClick={() => setIsCreateDialogOpen(true)} data-testid="button-add-first-lead">
-                <Plus className="mr-2 h-4 w-4" />
-                Add Your First Lead
-              </Button>
-            </div>
-          )}
+          </div>
+          <LeadsTable
+            leads={tabLeads}
+            contacts={allContacts}
+            onStatusChange={handleStatusChange}
+            searchQuery={searchQuery}
+            isLoading={leadsLoading}
+          />
         </CardContent>
       </Card>
     </div>
