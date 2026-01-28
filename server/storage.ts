@@ -1001,4 +1001,6 @@ export class MemStorage implements IStorage {
   }
 }
 
-export const storage = new MemStorage();
+// Use DatabaseStorage for persistent storage (PostgreSQL)
+import { DatabaseStorage } from "./databaseStorage";
+export const storage = new DatabaseStorage();

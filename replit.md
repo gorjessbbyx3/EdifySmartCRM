@@ -4,7 +4,7 @@
 
 Smart CRM is an enterprise-grade customer relationship management platform powered by autonomous AI agents. The system is designed for lead discovery, verification, and automated outreach, with a focus on Hawaii small businesses. It features a modular, scalable architecture with web-based lead ingestion, CRM reporting, and analytics capabilities.
 
-The platform consists of a React frontend with a sidebar-based navigation system, an Express backend API, and in-memory storage (MemStorage) for the MVP. AI agents handle autonomous tasks including web crawling for lead discovery, online presence verification, contact intelligence extraction, and automated calling.
+The platform consists of a React frontend with a sidebar-based navigation system, an Express backend API, and PostgreSQL database for persistent storage. AI agents handle autonomous tasks including web crawling for lead discovery, online presence verification, contact intelligence extraction, and automated calling.
 
 ## User Preferences
 
@@ -25,7 +25,7 @@ The frontend follows a page-based structure under `client/src/pages/` with share
 ### Backend Architecture
 - **Framework**: Express 5 on Node.js with TypeScript
 - **API Pattern**: RESTful endpoints under `/api/` prefix
-- **Storage**: In-memory storage (MemStorage class) for MVP - can be migrated to PostgreSQL
+- **Storage**: PostgreSQL database with Drizzle ORM (DatabaseStorage class) for persistent storage
 - **Schema Validation**: Zod for runtime type validation, drizzle-zod for schema generation
 
 The server entry point is `server/index.ts` with routes defined in `server/routes.ts`. Storage abstraction is handled through `server/storage.ts` which provides an interface for CRUD operations on all entities.
@@ -222,6 +222,14 @@ Each objection type maps to emotional root and response strategy:
 - no_need → gap identification
 
 ## Recent Changes
+
+### January 28, 2026
+- Migrated from in-memory storage (MemStorage) to PostgreSQL database for persistent storage
+- Added DatabaseStorage class implementing all IStorage methods with Drizzle ORM
+- Data now persists across server restarts
+- Enhanced Lead Pipeline page with comprehensive filtering tabs (All, Discovered, Verified, Contacted, Qualified, Closed, Has Contact, No Contact)
+- Added stats cards showing lead counts by status and contact availability
+- Updated leads table to show contact info (phone/website) and contact status badges
 
 ### January 25, 2026
 - Implemented comprehensive schema based on user recommendations
