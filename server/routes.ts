@@ -733,11 +733,39 @@ export async function registerRoutes(server: Server, app: Express): Promise<void
 
   app.get("/api/activity-logs", async (req, res) => {
     try {
-      const logs = await storage.getAllActivityLogs();
+      const { agentId, limit } = req.query;
+      let logs = await storage.getAllActivityLogs();
+      
+      // Filter by agentId if provided
+      if (agentId && typeof agentId === "string") {
+        logs = logs.filter(log => log.actorType === "agent" && log.actorId === agentId);
+      }
+      
+      // Limit results if provided
+      if (limit && typeof limit === "string") {
+        const limitNum = parseInt(limit, 10);
+        if (!isNaN(limitNum) && limitNum > 0) {
+          logs = logs.slice(0, limitNum);
+        }
+      }
+      
       res.json(logs);
     } catch (error) {
       console.error("Error fetching activity logs:", error);
       res.status(500).json({ error: "Failed to fetch activity logs" });
+    }
+  });
+
+  // Get activity logs for a specific agent
+  app.get("/api/agents/:id/logs", async (req, res) => {
+    try {
+      const agentId = req.params.id;
+      const logs = await storage.getAllActivityLogs();
+      const agentLogs = logs.filter(log => log.actorType === "agent" && log.actorId === agentId);
+      res.json(agentLogs);
+    } catch (error) {
+      console.error("Error fetching agent logs:", error);
+      res.status(500).json({ error: "Failed to fetch agent logs" });
     }
   });
 

@@ -30,7 +30,9 @@ import {
   AlertCircle,
   Zap,
   RefreshCw,
+  Eye,
 } from "lucide-react";
+import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Agent } from "@shared/schema";
@@ -83,7 +85,7 @@ function AgentCard({
             <CardTitle className="text-base">{definition.name}</CardTitle>
             <div className="flex items-center gap-1.5">
               <span
-                className={`h-2 w-2 rounded-full ${statusColors[agent?.status as keyof typeof statusColors] || statusColors.offline}`}
+                className={`h-2 w-2 rounded-full ${statusColors[agent?.status as keyof typeof statusColors] || "bg-gray-400"}`}
               />
               <span className="text-xs text-muted-foreground">
                 {statusLabels[agent?.status as keyof typeof statusLabels] || "Offline"}
@@ -143,6 +145,11 @@ function AgentCard({
           <Play className="mr-2 h-4 w-4" />
           Run Task
         </Button>
+        <Link href={`/agents/${definition.id}`}>
+          <Button variant="ghost" size="icon" data-testid={`button-view-${definition.id}`}>
+            <Eye className="h-4 w-4" />
+          </Button>
+        </Link>
         <Button variant="ghost" size="icon" data-testid={`button-settings-${definition.id}`}>
           <Settings className="h-4 w-4" />
         </Button>

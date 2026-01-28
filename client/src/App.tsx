@@ -13,6 +13,7 @@ import Clients from "@/pages/clients";
 import ClientDetail from "@/pages/client-detail";
 import Assets from "@/pages/assets";
 import Agents from "@/pages/agents";
+import AgentDetail from "@/pages/agent-detail";
 import Events from "@/pages/events";
 import Analytics from "@/pages/analytics";
 import External from "@/pages/external";
@@ -30,6 +31,7 @@ function Router() {
       <Route path="/clients/:id" component={ClientDetail} />
       <Route path="/assets" component={Assets} />
       <Route path="/agents" component={Agents} />
+      <Route path="/agents/:id" component={AgentDetail} />
       <Route path="/events" component={Events} />
       <Route path="/analytics" component={Analytics} />
       <Route path="/external" component={External} />
