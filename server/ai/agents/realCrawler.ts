@@ -265,7 +265,26 @@ export async function runRealCrawlerAgent(
     throw new Error(`Failed to fetch businesses: ${result.errors.join("; ")}`);
   }
 
+  // Get existing businesses to check for duplicates
+  const existingBusinesses = await storage.getAllBusinesses();
+  const existingNames = new Set(
+    existingBusinesses.map(b => `${b.name.toLowerCase().trim()}|${(b.city || '').toLowerCase().trim()}`)
+  );
+
+  let newCount = 0;
+  let skippedCount = 0;
+
   for (const bizData of result.businesses) {
+    // Check if business already exists by name + city combination
+    const key = `${bizData.name.toLowerCase().trim()}|${(bizData.city || '').toLowerCase().trim()}`;
+    if (existingNames.has(key)) {
+      skippedCount++;
+      continue; // Skip duplicate
+    }
+    
+    // Add to set to prevent duplicates within this batch
+    existingNames.add(key);
+
     const business = await storage.createBusiness({
       name: bizData.name,
       industry: bizData.industry,
@@ -309,7 +328,17 @@ export async function runRealCrawlerAgent(
         website: bizData.website
       },
     });
+    
+    newCount++;
   }
 
-  return result;
+  console.log(`Crawler: Found ${result.totalFound} businesses, created ${newCount} new leads, skipped ${skippedCount} duplicates`);
+
+  return {
+    ...result,
+    totalFound: newCount,
+    errors: skippedCount > 0 
+      ? [...result.errors, `Skipped ${skippedCount} duplicate businesses already in database`]
+      : result.errors
+  };
 }
