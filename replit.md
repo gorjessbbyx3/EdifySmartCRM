@@ -73,7 +73,7 @@ Six predefined agent types orchestrate autonomous workflows:
 1. **Crawler Agent**: Discovers REAL businesses from Google Places API and Yelp Fusion API → Creates Business and Lead with phone/website data
 2. **Verification Agent**: Performs Online Presence Checks → Updates Lead status to verified
 3. **Contact Agent**: Extracts and creates Contact records for businesses
-4. **Caller Agent**: Makes AI-powered calls → Creates Call, CallTranscript, CallOutcome
+4. **Caller Agent**: Makes AI-powered calls via Vapi → Creates Call, CallTranscript, CallOutcome (requires VAPI_API_KEY and VAPI_PHONE_NUMBER_ID)
 5. **Reporter Agent**: Generates ActivityLogs and updates Lead status based on outcomes
 6. **Form Agent**: Submits Web Form Submissions to business contact pages
 
@@ -222,6 +222,16 @@ Each objection type maps to emotional root and response strategy:
 - no_need → gap identification
 
 ## Recent Changes
+
+### January 29, 2026
+- Integrated Vapi for AI-powered phone calling
+- Created callerAgent.ts with Vapi API integration for outbound calls
+- Added Vapi webhook endpoint at POST /api/vapi/webhook for call status updates
+- Added POST /api/vapi/call endpoint for initiating calls
+- Added GET /api/vapi/status endpoint to check Vapi configuration
+- Updated Lead Detail page with Call button for contacts with phone numbers
+- Extended callerAgentStates schema with vapiCallId, currentPhase, conversationHistory fields
+- Added getContact, getCall, updateCall, getAgentByType, getCallerAgentStateByVapiCallId methods to storage
 
 ### January 28, 2026
 - Migrated from in-memory storage (MemStorage) to PostgreSQL database for persistent storage

@@ -2,7 +2,7 @@ import type { Express } from "express";
 import type { Server } from "http";
 import { storage } from "./storage";
 import { eventBus } from "./eventBus";
-import { runCrawlerAgent, runVerifierAgent, runContactAgent } from "./ai/agents";
+import { runCrawlerAgent, runVerifierAgent, runContactAgent, runCallerAgent, isVapiConfigured, handleVapiWebhook } from "./ai/agents";
 import { isAIConfigured } from "./ai/client";
 import { 
   insertLeadSchema, insertBusinessSchema, insertContactSchema, 
@@ -517,6 +517,16 @@ export async function registerRoutes(server: Server, app: Express): Promise<void
                 result = { processed: Math.min(businesses.length, 5) };
               }
               break;
+            case "caller":
+              if (!isVapiConfigured()) {
+                throw new Error("Vapi not configured. Set VAPI_API_KEY and VAPI_PHONE_NUMBER_ID environment variables.");
+              }
+              if (payload.leadId && payload.contactId) {
+                result = await runCallerAgent(agent.id, { leadId: payload.leadId, contactId: payload.contactId });
+              } else {
+                throw new Error("Caller agent requires leadId and contactId in payload");
+              }
+              break;
             default:
               result = { message: `Agent type ${agent.type} not yet implemented` };
           }
@@ -648,6 +658,60 @@ export async function registerRoutes(server: Server, app: Express): Promise<void
     } catch (error) {
       console.error("Error creating outcome:", error);
       res.status(500).json({ error: "Failed to create outcome" });
+    }
+  });
+
+  // ============================================================
+  // VAPI CALLING ENDPOINTS
+  // ============================================================
+
+  app.get("/api/vapi/status", async (req, res) => {
+    res.json({ 
+      configured: isVapiConfigured(),
+      message: isVapiConfigured() 
+        ? "Vapi is configured and ready for calls" 
+        : "Vapi not configured. Set VAPI_API_KEY and VAPI_PHONE_NUMBER_ID."
+    });
+  });
+
+  app.post("/api/vapi/call", async (req, res) => {
+    try {
+      if (!isVapiConfigured()) {
+        return res.status(400).json({ 
+          error: "Vapi not configured",
+          message: "Set VAPI_API_KEY and VAPI_PHONE_NUMBER_ID environment variables." 
+        });
+      }
+
+      const { leadId, contactId } = req.body;
+      if (!leadId || !contactId) {
+        return res.status(400).json({ error: "leadId and contactId are required" });
+      }
+
+      const caller = await storage.getAgentByType("caller");
+      if (!caller) {
+        return res.status(404).json({ error: "Caller agent not found" });
+      }
+
+      const result = await runCallerAgent(caller.id, { leadId, contactId });
+      res.status(201).json(result);
+    } catch (error) {
+      console.error("Error initiating call:", error);
+      res.status(500).json({ 
+        error: "Failed to initiate call", 
+        message: error instanceof Error ? error.message : "Unknown error" 
+      });
+    }
+  });
+
+  app.post("/api/vapi/webhook", async (req, res) => {
+    try {
+      console.log("Vapi webhook received:", req.body.type);
+      await handleVapiWebhook(req.body);
+      res.status(200).send("OK");
+    } catch (error) {
+      console.error("Vapi webhook error:", error);
+      res.status(500).json({ error: "Webhook processing failed" });
     }
   });
 

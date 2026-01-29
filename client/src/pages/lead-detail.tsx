@@ -25,6 +25,8 @@ import {
   Building2,
   Globe,
   Phone,
+  PhoneCall,
+  PhoneOff,
   MapPin,
   Calendar,
   TrendingUp,
@@ -33,6 +35,7 @@ import {
   CheckCircle2,
   AlertCircle,
   Activity,
+  Loader2,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -88,6 +91,32 @@ export default function LeadDetail() {
     },
     onError: () => {
       toast({ title: "Failed to update status", variant: "destructive" });
+    },
+  });
+
+  const { data: vapiStatus } = useQuery<{ configured: boolean; message: string }>({
+    queryKey: ["/api/vapi/status"],
+  });
+
+  const initiateCallMutation = useMutation({
+    mutationFn: async (contactId: string) => {
+      const response = await apiRequest("POST", "/api/vapi/call", { leadId: id, contactId });
+      return response.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/leads", id] });
+      queryClient.invalidateQueries({ queryKey: ["/api/activity-logs"] });
+      toast({ 
+        title: "Call initiated", 
+        description: `Call ID: ${data.callId}. The AI agent is now calling...` 
+      });
+    },
+    onError: (error: Error) => {
+      toast({ 
+        title: "Failed to initiate call", 
+        description: error.message,
+        variant: "destructive" 
+      });
     },
   });
 
@@ -274,6 +303,7 @@ export default function LeadDetail() {
                       <TableHead>Phone</TableHead>
                       <TableHead>Email</TableHead>
                       <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -290,6 +320,33 @@ export default function LeadDetail() {
                             <Badge className="bg-green-500/10 text-green-600">Verified</Badge>
                           ) : (
                             <Badge variant="outline">Unverified</Badge>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {contact.phone && !contact.isDnc ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => initiateCallMutation.mutate(contact.id)}
+                              disabled={!vapiStatus?.configured || initiateCallMutation.isPending}
+                              data-testid={`button-call-${contact.id}`}
+                            >
+                              {initiateCallMutation.isPending ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                              ) : (
+                                <>
+                                  <PhoneCall className="h-4 w-4 mr-1" />
+                                  Call
+                                </>
+                              )}
+                            </Button>
+                          ) : contact.isDnc ? (
+                            <span className="flex items-center text-sm text-muted-foreground gap-1">
+                              <PhoneOff className="h-4 w-4" />
+                              DNC
+                            </span>
+                          ) : (
+                            <span className="text-sm text-muted-foreground">No phone</span>
                           )}
                         </TableCell>
                       </TableRow>

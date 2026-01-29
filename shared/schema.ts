@@ -446,12 +446,19 @@ export type AnalyticsSnapshot = typeof analyticsSnapshots.$inferSelect;
 export const callerAgentStates = pgTable("caller_agent_states", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   callId: varchar("call_id").notNull(),
+  vapiCallId: varchar("vapi_call_id"),
+  currentPhase: text("current_phase").default("pending"),
   emotionalTone: text("emotional_tone"),
   engagementLevel: integer("engagement_level").default(0),
   trustLevel: integer("trust_level").default(0),
   resistanceLevel: integer("resistance_level").default(0),
+  objectionCount: integer("objection_count").default(0),
+  microCommitments: integer("micro_commitments").default(0),
   buyingSignals: jsonb("buying_signals").default([]),
   objectionsRaised: jsonb("objections_raised").default([]),
+  detectedObjections: jsonb("detected_objections").default([]),
+  psychologyTechniquesUsed: jsonb("psychology_techniques_used").default([]),
+  conversationHistory: jsonb("conversation_history").default([]),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 

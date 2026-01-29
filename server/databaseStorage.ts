@@ -120,6 +120,12 @@ export class DatabaseStorage implements IStorage {
     return agent || undefined;
   }
 
+  async getAgentByType(type: string): Promise<Agent | undefined> {
+    await this.ensureInitialized();
+    const [agent] = await db.select().from(agents).where(eq(agents.type, type));
+    return agent || undefined;
+  }
+
   async createAgent(insertAgent: InsertAgent): Promise<Agent> {
     await this.ensureInitialized();
     const [agent] = await db.insert(agents).values(insertAgent).returning();
@@ -488,9 +494,33 @@ export class DatabaseStorage implements IStorage {
     return event || undefined;
   }
 
+  async getContact(id: string): Promise<Contact | undefined> {
+    await this.ensureInitialized();
+    const [contact] = await db.select().from(contacts).where(eq(contacts.id, id));
+    return contact || undefined;
+  }
+
+  async getCall(id: string): Promise<Call | undefined> {
+    await this.ensureInitialized();
+    const [call] = await db.select().from(calls).where(eq(calls.id, id));
+    return call || undefined;
+  }
+
+  async updateCall(id: string, data: Partial<InsertCall>): Promise<Call | undefined> {
+    await this.ensureInitialized();
+    const [call] = await db.update(calls).set(data).where(eq(calls.id, id)).returning();
+    return call || undefined;
+  }
+
   async getCallerAgentState(callId: string): Promise<CallerAgentState | undefined> {
     await this.ensureInitialized();
     const [state] = await db.select().from(callerAgentStates).where(eq(callerAgentStates.callId, callId));
+    return state || undefined;
+  }
+
+  async getCallerAgentStateByVapiCallId(vapiCallId: string): Promise<CallerAgentState | undefined> {
+    await this.ensureInitialized();
+    const [state] = await db.select().from(callerAgentStates).where(eq(callerAgentStates.vapiCallId, vapiCallId));
     return state || undefined;
   }
 
