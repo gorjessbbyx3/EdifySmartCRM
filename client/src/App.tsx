@@ -9,6 +9,7 @@ import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import Dashboard from "@/pages/dashboard";
 import Leads from "@/pages/leads";
+import LeadDetail from "@/pages/lead-detail";
 import Clients from "@/pages/clients";
 import ClientDetail from "@/pages/client-detail";
 import Assets from "@/pages/assets";
@@ -27,6 +28,7 @@ function Router() {
     <Switch>
       <Route path="/" component={Dashboard} />
       <Route path="/leads" component={Leads} />
+      <Route path="/leads/:id" component={LeadDetail} />
       <Route path="/clients" component={Clients} />
       <Route path="/clients/:id" component={ClientDetail} />
       <Route path="/assets" component={Assets} />

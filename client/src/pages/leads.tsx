@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useLocation } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -136,10 +137,12 @@ function ContactStatusBadge({ hasContacts, hasPhone }: { hasContacts: boolean; h
 function LeadRow({ 
   lead, 
   onStatusChange,
+  onViewDetails,
   contacts 
 }: { 
   lead: EnrichedLead; 
   onStatusChange: (id: string, status: string) => void;
+  onViewDetails: (id: string) => void;
   contacts: Contact[];
 }) {
   const business = lead.business;
@@ -216,7 +219,10 @@ function LeadRow({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem data-testid={`menu-view-details-${lead.id}`}>
+            <DropdownMenuItem 
+              onClick={() => onViewDetails(lead.id)}
+              data-testid={`menu-view-details-${lead.id}`}
+            >
               <User className="mr-2 h-4 w-4" />
               View Details
             </DropdownMenuItem>
@@ -376,6 +382,7 @@ function LeadsTable({
   searchQuery: string;
   isLoading: boolean;
 }) {
+  const [, navigate] = useLocation();
   const filteredLeads = leads.filter((lead) => {
     const businessName = lead.business?.name || "";
     return businessName.toLowerCase().includes(searchQuery.toLowerCase());
@@ -424,6 +431,7 @@ function LeadsTable({
               lead={lead}
               contacts={contacts}
               onStatusChange={onStatusChange}
+              onViewDetails={(id) => navigate(`/leads/${id}`)}
             />
           ))}
         </TableBody>
