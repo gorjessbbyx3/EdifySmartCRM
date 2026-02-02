@@ -11,6 +11,7 @@ import {
   Radio,
   Building2,
   Globe,
+  Mail,
 } from "lucide-react";
 import {
   Sidebar,
@@ -52,7 +53,13 @@ const mainNavItems = [
     title: "AI Agents",
     url: "/agents",
     icon: Bot,
-    badge: "6 Active",
+    badge: "7 Active",
+  },
+  {
+    title: "Nurturing",
+    url: "/nurturing",
+    icon: Mail,
+    badge: "Auto",
   },
   {
     title: "Event Stream",

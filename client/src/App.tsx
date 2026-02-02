@@ -21,6 +21,7 @@ import External from "@/pages/external";
 import Conversations from "@/pages/conversations";
 import Config from "@/pages/config";
 import Settings from "@/pages/settings";
+import Nurturing from "@/pages/nurturing";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -40,6 +41,7 @@ function Router() {
       <Route path="/conversations" component={Conversations} />
       <Route path="/config" component={Config} />
       <Route path="/settings" component={Settings} />
+      <Route path="/nurturing" component={Nurturing} />
       <Route component={NotFound} />
     </Switch>
   );

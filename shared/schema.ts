@@ -70,7 +70,7 @@ export type User = typeof users.$inferSelect;
 // ============================================================
 // AI AGENTS
 // ============================================================
-export const agentTypeEnum = ["crawler", "verifier", "contact", "caller", "reporter", "form_agent"] as const;
+export const agentTypeEnum = ["crawler", "verifier", "contact", "caller", "reporter", "form_agent", "nurturer"] as const;
 export type AgentType = typeof agentTypeEnum[number];
 
 export const agentStatusEnum = ["active", "paused", "error"] as const;
@@ -503,6 +503,7 @@ export const eventSubscriptions = [
   { agentId: "caller-agent", subscribesTo: ["CONTACT_ENRICHED", "CALL_REQUESTED"] },
   { agentId: "reporter-agent", subscribesTo: ["*"] },
   { agentId: "form-agent", subscribesTo: ["ONLINE_PRESENCE_VERIFIED"] },
+  { agentId: "nurturer-agent", subscribesTo: ["CONTACT_ENRICHED", "MESSAGE_ENGAGEMENT_RECEIVED"] },
 ] as const;
 
 // ============================================================
@@ -551,6 +552,13 @@ export const agentDefinitions = [
     description: "Submits Web Form Submissions to business contact pages.",
     icon: "FileText",
   },
+  {
+    id: "nurturer-agent",
+    name: "Nurturing Agent",
+    type: "nurturer" as AgentType,
+    description: "Sends automated email/SMS sequences to nurture leads with weak online presence. Tracks engagement and tags leads.",
+    icon: "Mail",
+  },
 ] as const;
 
 // ============================================================
@@ -587,6 +595,13 @@ export const eventTypeEnum = [
   "LEAD_STATUS_UPDATED",
   "ACTIVITY_LOGGED",
   "AGENT_ERROR",
+  // Nurturing events
+  "NURTURING_ENROLLED",
+  "NURTURING_MESSAGE_SENT",
+  "NURTURING_MESSAGE_FAILED",
+  "MESSAGE_ENGAGEMENT_RECEIVED",
+  "NURTURING_COMPLETED",
+  "LEAD_TAGGED",
 ] as const;
 export type EventType = typeof eventTypeEnum[number];
 
@@ -809,3 +824,154 @@ export const insertClientNoteSchema = createInsertSchema(clientNotes).omit({
 
 export type InsertClientNote = z.infer<typeof insertClientNoteSchema>;
 export type ClientNote = typeof clientNotes.$inferSelect;
+
+// ============================================================
+// NURTURING SEQUENCE (Automated lead nurturing templates)
+// ============================================================
+export const nurturingSequenceStatusEnum = ["active", "paused", "draft"] as const;
+export type NurturingSequenceStatus = typeof nurturingSequenceStatusEnum[number];
+
+export const nurturingSequences = pgTable("nurturing_sequences", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  description: text("description"),
+  status: text("status").notNull().default("draft"),
+  triggerEvent: text("trigger_event").notNull(), // e.g., "LEAD_CREATED", "ONLINE_PRESENCE_VERIFIED"
+  organizationId: varchar("organization_id"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const insertNurturingSequenceSchema = createInsertSchema(nurturingSequences).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertNurturingSequence = z.infer<typeof insertNurturingSequenceSchema>;
+export type NurturingSequence = typeof nurturingSequences.$inferSelect;
+
+// ============================================================
+// NURTURING STEP (Individual steps in a sequence)
+// ============================================================
+export const nurturingChannelEnum = ["email", "sms", "both"] as const;
+export type NurturingChannel = typeof nurturingChannelEnum[number];
+
+export const nurturingSteps = pgTable("nurturing_steps", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  sequenceId: varchar("sequence_id").notNull(),
+  stepOrder: integer("step_order").notNull().default(1),
+  name: text("name").notNull(),
+  channel: text("channel").notNull().default("email"), // email, sms, both
+  delayMinutes: integer("delay_minutes").notNull().default(0), // delay from previous step or trigger
+  emailSubject: text("email_subject"),
+  emailBody: text("email_body"),
+  smsBody: text("sms_body"),
+  isEngagementCheck: boolean("is_engagement_check").default(false), // whether to check engagement before proceeding
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertNurturingStepSchema = createInsertSchema(nurturingSteps).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertNurturingStep = z.infer<typeof insertNurturingStepSchema>;
+export type NurturingStep = typeof nurturingSteps.$inferSelect;
+
+// ============================================================
+// LEAD NURTURING ENROLLMENT (Tracks leads in sequences)
+// ============================================================
+export const enrollmentStatusEnum = ["active", "completed", "paused", "unsubscribed"] as const;
+export type EnrollmentStatus = typeof enrollmentStatusEnum[number];
+
+export const leadNurturingEnrollments = pgTable("lead_nurturing_enrollments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  leadId: varchar("lead_id").notNull(),
+  sequenceId: varchar("sequence_id").notNull(),
+  currentStepId: varchar("current_step_id"),
+  status: text("status").notNull().default("active"),
+  enrolledAt: timestamp("enrolled_at").defaultNow(),
+  completedAt: timestamp("completed_at"),
+  pausedAt: timestamp("paused_at"),
+});
+
+export const insertLeadNurturingEnrollmentSchema = createInsertSchema(leadNurturingEnrollments).omit({
+  id: true,
+  enrolledAt: true,
+});
+
+export type InsertLeadNurturingEnrollment = z.infer<typeof insertLeadNurturingEnrollmentSchema>;
+export type LeadNurturingEnrollment = typeof leadNurturingEnrollments.$inferSelect;
+
+// ============================================================
+// SCHEDULED MESSAGE (Messages queued to be sent)
+// ============================================================
+export const scheduledMessageStatusEnum = ["pending", "sent", "failed", "cancelled"] as const;
+export type ScheduledMessageStatus = typeof scheduledMessageStatusEnum[number];
+
+export const scheduledMessages = pgTable("scheduled_messages", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  enrollmentId: varchar("enrollment_id").notNull(),
+  stepId: varchar("step_id").notNull(),
+  leadId: varchar("lead_id").notNull(),
+  contactId: varchar("contact_id"),
+  channel: text("channel").notNull(), // email or sms
+  scheduledFor: timestamp("scheduled_for").notNull(),
+  status: text("status").notNull().default("pending"),
+  subject: text("subject"), // for email
+  body: text("body").notNull(),
+  sentAt: timestamp("sent_at"),
+  errorMessage: text("error_message"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertScheduledMessageSchema = createInsertSchema(scheduledMessages).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertScheduledMessage = z.infer<typeof insertScheduledMessageSchema>;
+export type ScheduledMessage = typeof scheduledMessages.$inferSelect;
+
+// ============================================================
+// MESSAGE ENGAGEMENT (Tracks opens, clicks, replies)
+// ============================================================
+export const engagementTypeEnum = ["open", "click", "reply", "unsubscribe", "bounce"] as const;
+export type EngagementType = typeof engagementTypeEnum[number];
+
+export const messageEngagements = pgTable("message_engagements", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  messageId: varchar("message_id").notNull(),
+  leadId: varchar("lead_id").notNull(),
+  engagementType: text("engagement_type").notNull(),
+  metadata: jsonb("metadata"), // e.g., { linkClicked: "..." }
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertMessageEngagementSchema = createInsertSchema(messageEngagements).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertMessageEngagement = z.infer<typeof insertMessageEngagementSchema>;
+export type MessageEngagement = typeof messageEngagements.$inferSelect;
+
+// ============================================================
+// LEAD NURTURING TAGS (Behavioral tagging based on engagement)
+// ============================================================
+export const leadNurturingTags = pgTable("lead_nurturing_tags", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  leadId: varchar("lead_id").notNull(),
+  tag: text("tag").notNull(), // e.g., "engaged", "cold", "interested", "hot"
+  source: text("source"), // what triggered this tag
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertLeadNurturingTagSchema = createInsertSchema(leadNurturingTags).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertLeadNurturingTag = z.infer<typeof insertLeadNurturingTagSchema>;
+export type LeadNurturingTag = typeof leadNurturingTags.$inferSelect;

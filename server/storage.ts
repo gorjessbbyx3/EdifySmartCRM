@@ -23,6 +23,12 @@ import {
   Client, InsertClient,
   ClientAsset, InsertClientAsset,
   ClientNote, InsertClientNote,
+  NurturingSequence, InsertNurturingSequence,
+  NurturingStep, InsertNurturingStep,
+  LeadNurturingEnrollment, InsertLeadNurturingEnrollment,
+  ScheduledMessage, InsertScheduledMessage,
+  MessageEngagement, InsertMessageEngagement,
+  LeadNurturingTag, InsertLeadNurturingTag,
   agentDefinitions,
 } from "@shared/schema";
 
@@ -43,6 +49,7 @@ export interface IStorage {
   // Agents
   getAllAgents(): Promise<Agent[]>;
   getAgent(id: string): Promise<Agent | undefined>;
+  getAgentByType(type: string): Promise<Agent | undefined>;
   createAgent(agent: InsertAgent): Promise<Agent>;
   updateAgent(id: string, data: Partial<InsertAgent>): Promise<Agent | undefined>;
   deleteAgent(id: string): Promise<boolean>;
@@ -169,6 +176,47 @@ export interface IStorage {
   getNotesByClient(clientId: string): Promise<ClientNote[]>;
   createClientNote(note: InsertClientNote): Promise<ClientNote>;
   deleteClientNote(id: string): Promise<boolean>;
+
+  // Nurturing Sequences
+  getAllNurturingSequences(): Promise<NurturingSequence[]>;
+  getNurturingSequence(id: string): Promise<NurturingSequence | undefined>;
+  getActiveNurturingSequences(): Promise<NurturingSequence[]>;
+  getNurturingSequenceByTrigger(triggerEvent: string): Promise<NurturingSequence[]>;
+  createNurturingSequence(sequence: InsertNurturingSequence): Promise<NurturingSequence>;
+  updateNurturingSequence(id: string, data: Partial<InsertNurturingSequence>): Promise<NurturingSequence | undefined>;
+  deleteNurturingSequence(id: string): Promise<boolean>;
+
+  // Nurturing Steps
+  getStepsBySequence(sequenceId: string): Promise<NurturingStep[]>;
+  getNurturingStep(id: string): Promise<NurturingStep | undefined>;
+  createNurturingStep(step: InsertNurturingStep): Promise<NurturingStep>;
+  updateNurturingStep(id: string, data: Partial<InsertNurturingStep>): Promise<NurturingStep | undefined>;
+  deleteNurturingStep(id: string): Promise<boolean>;
+
+  // Lead Nurturing Enrollments
+  getEnrollmentsByLead(leadId: string): Promise<LeadNurturingEnrollment[]>;
+  getEnrollmentsBySequence(sequenceId: string): Promise<LeadNurturingEnrollment[]>;
+  getActiveEnrollments(): Promise<LeadNurturingEnrollment[]>;
+  getEnrollment(id: string): Promise<LeadNurturingEnrollment | undefined>;
+  createEnrollment(enrollment: InsertLeadNurturingEnrollment): Promise<LeadNurturingEnrollment>;
+  updateEnrollment(id: string, data: Partial<InsertLeadNurturingEnrollment>): Promise<LeadNurturingEnrollment | undefined>;
+
+  // Scheduled Messages
+  getPendingScheduledMessages(): Promise<ScheduledMessage[]>;
+  getScheduledMessagesByLead(leadId: string): Promise<ScheduledMessage[]>;
+  getScheduledMessage(id: string): Promise<ScheduledMessage | undefined>;
+  createScheduledMessage(message: InsertScheduledMessage): Promise<ScheduledMessage>;
+  updateScheduledMessage(id: string, data: Partial<InsertScheduledMessage>): Promise<ScheduledMessage | undefined>;
+
+  // Message Engagements
+  getEngagementsByMessage(messageId: string): Promise<MessageEngagement[]>;
+  getEngagementsByLead(leadId: string): Promise<MessageEngagement[]>;
+  createMessageEngagement(engagement: InsertMessageEngagement): Promise<MessageEngagement>;
+
+  // Lead Nurturing Tags
+  getTagsByLead(leadId: string): Promise<LeadNurturingTag[]>;
+  createLeadNurturingTag(tag: InsertLeadNurturingTag): Promise<LeadNurturingTag>;
+  deleteLeadNurturingTag(id: string): Promise<boolean>;
 }
 
 export class MemStorage implements IStorage {
@@ -195,6 +243,12 @@ export class MemStorage implements IStorage {
   private clients: Map<string, Client> = new Map();
   private clientAssets: Map<string, ClientAsset> = new Map();
   private clientNotes: Map<string, ClientNote> = new Map();
+  private nurturingSequences: Map<string, NurturingSequence> = new Map();
+  private nurturingSteps: Map<string, NurturingStep> = new Map();
+  private leadNurturingEnrollments: Map<string, LeadNurturingEnrollment> = new Map();
+  private scheduledMessages: Map<string, ScheduledMessage> = new Map();
+  private messageEngagements: Map<string, MessageEngagement> = new Map();
+  private leadNurturingTags: Map<string, LeadNurturingTag> = new Map();
 
   constructor() {
     this.seedData();
@@ -301,6 +355,10 @@ export class MemStorage implements IStorage {
 
   async getAgent(id: string): Promise<Agent | undefined> {
     return this.agents.get(id);
+  }
+
+  async getAgentByType(type: string): Promise<Agent | undefined> {
+    return Array.from(this.agents.values()).find(a => a.type === type);
   }
 
   async createAgent(insertAgent: InsertAgent): Promise<Agent> {
@@ -998,6 +1056,224 @@ export class MemStorage implements IStorage {
 
   async deleteClientNote(id: string): Promise<boolean> {
     return this.clientNotes.delete(id);
+  }
+
+  // Nurturing Sequences
+  async getAllNurturingSequences(): Promise<NurturingSequence[]> {
+    return Array.from(this.nurturingSequences.values());
+  }
+
+  async getNurturingSequence(id: string): Promise<NurturingSequence | undefined> {
+    return this.nurturingSequences.get(id);
+  }
+
+  async getActiveNurturingSequences(): Promise<NurturingSequence[]> {
+    return Array.from(this.nurturingSequences.values()).filter(s => s.status === "active");
+  }
+
+  async getNurturingSequenceByTrigger(triggerEvent: string): Promise<NurturingSequence[]> {
+    return Array.from(this.nurturingSequences.values()).filter(s => s.triggerEvent === triggerEvent && s.status === "active");
+  }
+
+  async createNurturingSequence(insertSequence: InsertNurturingSequence): Promise<NurturingSequence> {
+    const id = randomUUID();
+    const sequence: NurturingSequence = {
+      id,
+      name: insertSequence.name,
+      description: insertSequence.description ?? null,
+      status: insertSequence.status ?? "draft",
+      triggerEvent: insertSequence.triggerEvent,
+      organizationId: insertSequence.organizationId ?? null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    this.nurturingSequences.set(id, sequence);
+    return sequence;
+  }
+
+  async updateNurturingSequence(id: string, data: Partial<InsertNurturingSequence>): Promise<NurturingSequence | undefined> {
+    const existing = this.nurturingSequences.get(id);
+    if (!existing) return undefined;
+    const updated: NurturingSequence = { ...existing, ...data, updatedAt: new Date() };
+    this.nurturingSequences.set(id, updated);
+    return updated;
+  }
+
+  async deleteNurturingSequence(id: string): Promise<boolean> {
+    return this.nurturingSequences.delete(id);
+  }
+
+  // Nurturing Steps
+  async getStepsBySequence(sequenceId: string): Promise<NurturingStep[]> {
+    return Array.from(this.nurturingSteps.values())
+      .filter(s => s.sequenceId === sequenceId)
+      .sort((a, b) => a.stepOrder - b.stepOrder);
+  }
+
+  async getNurturingStep(id: string): Promise<NurturingStep | undefined> {
+    return this.nurturingSteps.get(id);
+  }
+
+  async createNurturingStep(insertStep: InsertNurturingStep): Promise<NurturingStep> {
+    const id = randomUUID();
+    const step: NurturingStep = {
+      id,
+      sequenceId: insertStep.sequenceId,
+      stepOrder: insertStep.stepOrder ?? 1,
+      name: insertStep.name,
+      channel: insertStep.channel ?? "email",
+      delayMinutes: insertStep.delayMinutes ?? 0,
+      emailSubject: insertStep.emailSubject ?? null,
+      emailBody: insertStep.emailBody ?? null,
+      smsBody: insertStep.smsBody ?? null,
+      isEngagementCheck: insertStep.isEngagementCheck ?? false,
+      createdAt: new Date(),
+    };
+    this.nurturingSteps.set(id, step);
+    return step;
+  }
+
+  async updateNurturingStep(id: string, data: Partial<InsertNurturingStep>): Promise<NurturingStep | undefined> {
+    const existing = this.nurturingSteps.get(id);
+    if (!existing) return undefined;
+    const updated: NurturingStep = { ...existing, ...data };
+    this.nurturingSteps.set(id, updated);
+    return updated;
+  }
+
+  async deleteNurturingStep(id: string): Promise<boolean> {
+    return this.nurturingSteps.delete(id);
+  }
+
+  // Lead Nurturing Enrollments
+  async getEnrollmentsByLead(leadId: string): Promise<LeadNurturingEnrollment[]> {
+    return Array.from(this.leadNurturingEnrollments.values()).filter(e => e.leadId === leadId);
+  }
+
+  async getEnrollmentsBySequence(sequenceId: string): Promise<LeadNurturingEnrollment[]> {
+    return Array.from(this.leadNurturingEnrollments.values()).filter(e => e.sequenceId === sequenceId);
+  }
+
+  async getActiveEnrollments(): Promise<LeadNurturingEnrollment[]> {
+    return Array.from(this.leadNurturingEnrollments.values()).filter(e => e.status === "active");
+  }
+
+  async getEnrollment(id: string): Promise<LeadNurturingEnrollment | undefined> {
+    return this.leadNurturingEnrollments.get(id);
+  }
+
+  async createEnrollment(insertEnrollment: InsertLeadNurturingEnrollment): Promise<LeadNurturingEnrollment> {
+    const id = randomUUID();
+    const enrollment: LeadNurturingEnrollment = {
+      id,
+      leadId: insertEnrollment.leadId,
+      sequenceId: insertEnrollment.sequenceId,
+      currentStepId: insertEnrollment.currentStepId ?? null,
+      status: insertEnrollment.status ?? "active",
+      enrolledAt: new Date(),
+      completedAt: insertEnrollment.completedAt ?? null,
+      pausedAt: insertEnrollment.pausedAt ?? null,
+    };
+    this.leadNurturingEnrollments.set(id, enrollment);
+    return enrollment;
+  }
+
+  async updateEnrollment(id: string, data: Partial<InsertLeadNurturingEnrollment>): Promise<LeadNurturingEnrollment | undefined> {
+    const existing = this.leadNurturingEnrollments.get(id);
+    if (!existing) return undefined;
+    const updated: LeadNurturingEnrollment = { ...existing, ...data };
+    this.leadNurturingEnrollments.set(id, updated);
+    return updated;
+  }
+
+  // Scheduled Messages
+  async getPendingScheduledMessages(): Promise<ScheduledMessage[]> {
+    const now = new Date();
+    return Array.from(this.scheduledMessages.values())
+      .filter(m => m.status === "pending" && new Date(m.scheduledFor) <= now)
+      .sort((a, b) => new Date(a.scheduledFor).getTime() - new Date(b.scheduledFor).getTime());
+  }
+
+  async getScheduledMessagesByLead(leadId: string): Promise<ScheduledMessage[]> {
+    return Array.from(this.scheduledMessages.values()).filter(m => m.leadId === leadId);
+  }
+
+  async getScheduledMessage(id: string): Promise<ScheduledMessage | undefined> {
+    return this.scheduledMessages.get(id);
+  }
+
+  async createScheduledMessage(insertMessage: InsertScheduledMessage): Promise<ScheduledMessage> {
+    const id = randomUUID();
+    const message: ScheduledMessage = {
+      id,
+      enrollmentId: insertMessage.enrollmentId,
+      stepId: insertMessage.stepId,
+      leadId: insertMessage.leadId,
+      contactId: insertMessage.contactId ?? null,
+      channel: insertMessage.channel,
+      scheduledFor: insertMessage.scheduledFor,
+      status: insertMessage.status ?? "pending",
+      subject: insertMessage.subject ?? null,
+      body: insertMessage.body,
+      sentAt: insertMessage.sentAt ?? null,
+      errorMessage: insertMessage.errorMessage ?? null,
+      createdAt: new Date(),
+    };
+    this.scheduledMessages.set(id, message);
+    return message;
+  }
+
+  async updateScheduledMessage(id: string, data: Partial<InsertScheduledMessage>): Promise<ScheduledMessage | undefined> {
+    const existing = this.scheduledMessages.get(id);
+    if (!existing) return undefined;
+    const updated: ScheduledMessage = { ...existing, ...data };
+    this.scheduledMessages.set(id, updated);
+    return updated;
+  }
+
+  // Message Engagements
+  async getEngagementsByMessage(messageId: string): Promise<MessageEngagement[]> {
+    return Array.from(this.messageEngagements.values()).filter(e => e.messageId === messageId);
+  }
+
+  async getEngagementsByLead(leadId: string): Promise<MessageEngagement[]> {
+    return Array.from(this.messageEngagements.values()).filter(e => e.leadId === leadId);
+  }
+
+  async createMessageEngagement(insertEngagement: InsertMessageEngagement): Promise<MessageEngagement> {
+    const id = randomUUID();
+    const engagement: MessageEngagement = {
+      id,
+      messageId: insertEngagement.messageId,
+      leadId: insertEngagement.leadId,
+      engagementType: insertEngagement.engagementType,
+      metadata: insertEngagement.metadata ?? null,
+      createdAt: new Date(),
+    };
+    this.messageEngagements.set(id, engagement);
+    return engagement;
+  }
+
+  // Lead Nurturing Tags
+  async getTagsByLead(leadId: string): Promise<LeadNurturingTag[]> {
+    return Array.from(this.leadNurturingTags.values()).filter(t => t.leadId === leadId);
+  }
+
+  async createLeadNurturingTag(insertTag: InsertLeadNurturingTag): Promise<LeadNurturingTag> {
+    const id = randomUUID();
+    const tag: LeadNurturingTag = {
+      id,
+      leadId: insertTag.leadId,
+      tag: insertTag.tag,
+      source: insertTag.source ?? null,
+      createdAt: new Date(),
+    };
+    this.leadNurturingTags.set(id, tag);
+    return tag;
+  }
+
+  async deleteLeadNurturingTag(id: string): Promise<boolean> {
+    return this.leadNurturingTags.delete(id);
   }
 }
 

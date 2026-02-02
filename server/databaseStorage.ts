@@ -24,6 +24,12 @@ import {
   Client, InsertClient, clients,
   ClientAsset, InsertClientAsset, clientAssets,
   ClientNote, InsertClientNote, clientNotes,
+  NurturingSequence, InsertNurturingSequence, nurturingSequences,
+  NurturingStep, InsertNurturingStep, nurturingSteps,
+  LeadNurturingEnrollment, InsertLeadNurturingEnrollment, leadNurturingEnrollments,
+  ScheduledMessage, InsertScheduledMessage, scheduledMessages,
+  MessageEngagement, InsertMessageEngagement, messageEngagements,
+  LeadNurturingTag, InsertLeadNurturingTag, leadNurturingTags,
   agentDefinitions,
 } from "@shared/schema";
 import { IStorage } from "./storage";
@@ -641,6 +647,186 @@ export class DatabaseStorage implements IStorage {
   async deleteClientNote(id: string): Promise<boolean> {
     await this.ensureInitialized();
     await db.delete(clientNotes).where(eq(clientNotes.id, id));
+    return true;
+  }
+
+  // Nurturing Sequences
+  async getAllNurturingSequences(): Promise<NurturingSequence[]> {
+    await this.ensureInitialized();
+    return db.select().from(nurturingSequences).orderBy(desc(nurturingSequences.createdAt));
+  }
+
+  async getNurturingSequence(id: string): Promise<NurturingSequence | undefined> {
+    await this.ensureInitialized();
+    const [sequence] = await db.select().from(nurturingSequences).where(eq(nurturingSequences.id, id));
+    return sequence || undefined;
+  }
+
+  async getActiveNurturingSequences(): Promise<NurturingSequence[]> {
+    await this.ensureInitialized();
+    return db.select().from(nurturingSequences).where(eq(nurturingSequences.status, "active"));
+  }
+
+  async getNurturingSequenceByTrigger(triggerEvent: string): Promise<NurturingSequence[]> {
+    await this.ensureInitialized();
+    return db.select().from(nurturingSequences).where(
+      and(eq(nurturingSequences.triggerEvent, triggerEvent), eq(nurturingSequences.status, "active"))
+    );
+  }
+
+  async createNurturingSequence(insertSequence: InsertNurturingSequence): Promise<NurturingSequence> {
+    await this.ensureInitialized();
+    const [sequence] = await db.insert(nurturingSequences).values(insertSequence).returning();
+    return sequence;
+  }
+
+  async updateNurturingSequence(id: string, data: Partial<InsertNurturingSequence>): Promise<NurturingSequence | undefined> {
+    await this.ensureInitialized();
+    const [sequence] = await db.update(nurturingSequences)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(nurturingSequences.id, id))
+      .returning();
+    return sequence || undefined;
+  }
+
+  async deleteNurturingSequence(id: string): Promise<boolean> {
+    await this.ensureInitialized();
+    await db.delete(nurturingSequences).where(eq(nurturingSequences.id, id));
+    return true;
+  }
+
+  // Nurturing Steps
+  async getStepsBySequence(sequenceId: string): Promise<NurturingStep[]> {
+    await this.ensureInitialized();
+    return db.select().from(nurturingSteps)
+      .where(eq(nurturingSteps.sequenceId, sequenceId))
+      .orderBy(nurturingSteps.stepOrder);
+  }
+
+  async getNurturingStep(id: string): Promise<NurturingStep | undefined> {
+    await this.ensureInitialized();
+    const [step] = await db.select().from(nurturingSteps).where(eq(nurturingSteps.id, id));
+    return step || undefined;
+  }
+
+  async createNurturingStep(insertStep: InsertNurturingStep): Promise<NurturingStep> {
+    await this.ensureInitialized();
+    const [step] = await db.insert(nurturingSteps).values(insertStep).returning();
+    return step;
+  }
+
+  async updateNurturingStep(id: string, data: Partial<InsertNurturingStep>): Promise<NurturingStep | undefined> {
+    await this.ensureInitialized();
+    const [step] = await db.update(nurturingSteps).set(data).where(eq(nurturingSteps.id, id)).returning();
+    return step || undefined;
+  }
+
+  async deleteNurturingStep(id: string): Promise<boolean> {
+    await this.ensureInitialized();
+    await db.delete(nurturingSteps).where(eq(nurturingSteps.id, id));
+    return true;
+  }
+
+  // Lead Nurturing Enrollments
+  async getEnrollmentsByLead(leadId: string): Promise<LeadNurturingEnrollment[]> {
+    await this.ensureInitialized();
+    return db.select().from(leadNurturingEnrollments).where(eq(leadNurturingEnrollments.leadId, leadId));
+  }
+
+  async getEnrollmentsBySequence(sequenceId: string): Promise<LeadNurturingEnrollment[]> {
+    await this.ensureInitialized();
+    return db.select().from(leadNurturingEnrollments).where(eq(leadNurturingEnrollments.sequenceId, sequenceId));
+  }
+
+  async getActiveEnrollments(): Promise<LeadNurturingEnrollment[]> {
+    await this.ensureInitialized();
+    return db.select().from(leadNurturingEnrollments).where(eq(leadNurturingEnrollments.status, "active"));
+  }
+
+  async getEnrollment(id: string): Promise<LeadNurturingEnrollment | undefined> {
+    await this.ensureInitialized();
+    const [enrollment] = await db.select().from(leadNurturingEnrollments).where(eq(leadNurturingEnrollments.id, id));
+    return enrollment || undefined;
+  }
+
+  async createEnrollment(insertEnrollment: InsertLeadNurturingEnrollment): Promise<LeadNurturingEnrollment> {
+    await this.ensureInitialized();
+    const [enrollment] = await db.insert(leadNurturingEnrollments).values(insertEnrollment).returning();
+    return enrollment;
+  }
+
+  async updateEnrollment(id: string, data: Partial<InsertLeadNurturingEnrollment>): Promise<LeadNurturingEnrollment | undefined> {
+    await this.ensureInitialized();
+    const [enrollment] = await db.update(leadNurturingEnrollments).set(data).where(eq(leadNurturingEnrollments.id, id)).returning();
+    return enrollment || undefined;
+  }
+
+  // Scheduled Messages
+  async getPendingScheduledMessages(): Promise<ScheduledMessage[]> {
+    await this.ensureInitialized();
+    return db.select().from(scheduledMessages)
+      .where(and(
+        eq(scheduledMessages.status, "pending"),
+        sql`${scheduledMessages.scheduledFor} <= NOW()`
+      ))
+      .orderBy(scheduledMessages.scheduledFor);
+  }
+
+  async getScheduledMessagesByLead(leadId: string): Promise<ScheduledMessage[]> {
+    await this.ensureInitialized();
+    return db.select().from(scheduledMessages).where(eq(scheduledMessages.leadId, leadId));
+  }
+
+  async getScheduledMessage(id: string): Promise<ScheduledMessage | undefined> {
+    await this.ensureInitialized();
+    const [message] = await db.select().from(scheduledMessages).where(eq(scheduledMessages.id, id));
+    return message || undefined;
+  }
+
+  async createScheduledMessage(insertMessage: InsertScheduledMessage): Promise<ScheduledMessage> {
+    await this.ensureInitialized();
+    const [message] = await db.insert(scheduledMessages).values(insertMessage).returning();
+    return message;
+  }
+
+  async updateScheduledMessage(id: string, data: Partial<InsertScheduledMessage>): Promise<ScheduledMessage | undefined> {
+    await this.ensureInitialized();
+    const [message] = await db.update(scheduledMessages).set(data).where(eq(scheduledMessages.id, id)).returning();
+    return message || undefined;
+  }
+
+  // Message Engagements
+  async getEngagementsByMessage(messageId: string): Promise<MessageEngagement[]> {
+    await this.ensureInitialized();
+    return db.select().from(messageEngagements).where(eq(messageEngagements.messageId, messageId));
+  }
+
+  async getEngagementsByLead(leadId: string): Promise<MessageEngagement[]> {
+    await this.ensureInitialized();
+    return db.select().from(messageEngagements).where(eq(messageEngagements.leadId, leadId));
+  }
+
+  async createMessageEngagement(insertEngagement: InsertMessageEngagement): Promise<MessageEngagement> {
+    await this.ensureInitialized();
+    const [engagement] = await db.insert(messageEngagements).values(insertEngagement).returning();
+    return engagement;
+  }
+
+  // Lead Nurturing Tags
+  async getTagsByLead(leadId: string): Promise<LeadNurturingTag[]> {
+    await this.ensureInitialized();
+    return db.select().from(leadNurturingTags).where(eq(leadNurturingTags.leadId, leadId));
+  }
+
+  async createLeadNurturingTag(insertTag: InsertLeadNurturingTag): Promise<LeadNurturingTag> {
+    await this.ensureInitialized();
+    const [tag] = await db.insert(leadNurturingTags).values(insertTag).returning();
+    return tag;
+  }
+
+  async deleteLeadNurturingTag(id: string): Promise<boolean> {
+    await this.ensureInitialized();
+    await db.delete(leadNurturingTags).where(eq(leadNurturingTags.id, id));
     return true;
   }
 }

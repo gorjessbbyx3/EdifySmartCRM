@@ -2,7 +2,7 @@ import type { Express } from "express";
 import type { Server } from "http";
 import { storage } from "./storage";
 import { eventBus } from "./eventBus";
-import { runCrawlerAgent, runVerifierAgent, runContactAgent, runCallerAgent, isVapiConfigured, handleVapiWebhook } from "./ai/agents";
+import { runCrawlerAgent, runVerifierAgent, runContactAgent, runCallerAgent, isVapiConfigured, handleVapiWebhook, runNurturerAgent, processScheduledMessages, handleMessageEngagement, isNurturingConfigured } from "./ai/agents";
 import { isAIConfigured } from "./ai/client";
 import { 
   insertLeadSchema, insertBusinessSchema, insertContactSchema, 
@@ -525,6 +525,15 @@ export async function registerRoutes(server: Server, app: Express): Promise<void
                 result = await runCallerAgent(agent.id, { leadId: payload.leadId, contactId: payload.contactId });
               } else {
                 throw new Error("Caller agent requires leadId and contactId in payload");
+              }
+              break;
+            case "nurturer":
+              if (payload.businessId) {
+                result = await runNurturerAgent(agent.id, { businessId: payload.businessId, contactId: payload.contactId });
+              } else {
+                // Process any pending scheduled messages
+                const sentCount = await processScheduledMessages(agent.id);
+                result = { processed: sentCount, message: "Processed scheduled nurturing messages" };
               }
               break;
             default:
@@ -1475,6 +1484,434 @@ export async function registerRoutes(server: Server, app: Express): Promise<void
     } catch (error) {
       console.error("Error deleting note:", error);
       res.status(500).json({ error: "Failed to delete note" });
+    }
+  });
+
+  // ============================================================
+  // NURTURING ENDPOINTS
+  // ============================================================
+
+  // Nurturing status
+  app.get("/api/nurturing/status", async (req, res) => {
+    res.json({
+      configured: isNurturingConfigured(),
+      message: isNurturingConfigured()
+        ? "Nurturing service is configured and ready"
+        : "Email/SMS services not configured. Set SENDGRID_API_KEY or TWILIO credentials.",
+    });
+  });
+
+  // Nurturing sequences
+  app.get("/api/nurturing/sequences", async (req, res) => {
+    try {
+      const sequences = await storage.getAllNurturingSequences();
+      const enrichedSequences = await Promise.all(
+        sequences.map(async (seq) => {
+          const steps = await storage.getStepsBySequence(seq.id);
+          const enrollments = await storage.getEnrollmentsBySequence(seq.id);
+          return {
+            ...seq,
+            stepCount: steps.length,
+            activeEnrollments: enrollments.filter(e => e.status === "active").length,
+            totalEnrollments: enrollments.length,
+          };
+        })
+      );
+      res.json(enrichedSequences);
+    } catch (error) {
+      console.error("Error fetching nurturing sequences:", error);
+      res.status(500).json({ error: "Failed to fetch nurturing sequences" });
+    }
+  });
+
+  app.get("/api/nurturing/sequences/:id", async (req, res) => {
+    try {
+      const sequence = await storage.getNurturingSequence(req.params.id);
+      if (!sequence) {
+        return res.status(404).json({ error: "Sequence not found" });
+      }
+      const steps = await storage.getStepsBySequence(sequence.id);
+      const enrollments = await storage.getEnrollmentsBySequence(sequence.id);
+      res.json({ ...sequence, steps, enrollments });
+    } catch (error) {
+      console.error("Error fetching nurturing sequence:", error);
+      res.status(500).json({ error: "Failed to fetch nurturing sequence" });
+    }
+  });
+
+  app.post("/api/nurturing/sequences", async (req, res) => {
+    try {
+      const { name, description, triggerEvent, status } = req.body;
+      if (!name || !triggerEvent) {
+        return res.status(400).json({ error: "name and triggerEvent are required" });
+      }
+      const sequence = await storage.createNurturingSequence({
+        name,
+        description,
+        triggerEvent,
+        status: status || "draft",
+      });
+      res.status(201).json(sequence);
+    } catch (error) {
+      console.error("Error creating nurturing sequence:", error);
+      res.status(500).json({ error: "Failed to create nurturing sequence" });
+    }
+  });
+
+  app.patch("/api/nurturing/sequences/:id", async (req, res) => {
+    try {
+      const updated = await storage.updateNurturingSequence(req.params.id, req.body);
+      if (!updated) {
+        return res.status(404).json({ error: "Sequence not found" });
+      }
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating nurturing sequence:", error);
+      res.status(500).json({ error: "Failed to update nurturing sequence" });
+    }
+  });
+
+  app.delete("/api/nurturing/sequences/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteNurturingSequence(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Sequence not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting nurturing sequence:", error);
+      res.status(500).json({ error: "Failed to delete nurturing sequence" });
+    }
+  });
+
+  // Nurturing steps
+  app.get("/api/nurturing/sequences/:sequenceId/steps", async (req, res) => {
+    try {
+      const steps = await storage.getStepsBySequence(req.params.sequenceId);
+      res.json(steps);
+    } catch (error) {
+      console.error("Error fetching nurturing steps:", error);
+      res.status(500).json({ error: "Failed to fetch nurturing steps" });
+    }
+  });
+
+  app.post("/api/nurturing/sequences/:sequenceId/steps", async (req, res) => {
+    try {
+      const { name, channel, delayMinutes, emailSubject, emailBody, smsBody, isEngagementCheck, stepOrder } = req.body;
+      if (!name) {
+        return res.status(400).json({ error: "name is required" });
+      }
+
+      // Get existing steps to determine order
+      const existingSteps = await storage.getStepsBySequence(req.params.sequenceId);
+      const order = stepOrder || (existingSteps.length + 1);
+
+      const step = await storage.createNurturingStep({
+        sequenceId: req.params.sequenceId,
+        stepOrder: order,
+        name,
+        channel: channel || "email",
+        delayMinutes: delayMinutes || 0,
+        emailSubject,
+        emailBody,
+        smsBody,
+        isEngagementCheck: isEngagementCheck || false,
+      });
+      res.status(201).json(step);
+    } catch (error) {
+      console.error("Error creating nurturing step:", error);
+      res.status(500).json({ error: "Failed to create nurturing step" });
+    }
+  });
+
+  app.patch("/api/nurturing/steps/:id", async (req, res) => {
+    try {
+      const updated = await storage.updateNurturingStep(req.params.id, req.body);
+      if (!updated) {
+        return res.status(404).json({ error: "Step not found" });
+      }
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating nurturing step:", error);
+      res.status(500).json({ error: "Failed to update nurturing step" });
+    }
+  });
+
+  app.delete("/api/nurturing/steps/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteNurturingStep(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Step not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting nurturing step:", error);
+      res.status(500).json({ error: "Failed to delete nurturing step" });
+    }
+  });
+
+  // Lead enrollments
+  app.get("/api/nurturing/enrollments", async (req, res) => {
+    try {
+      const { status, leadId, sequenceId } = req.query;
+      let enrollments;
+
+      if (leadId && typeof leadId === "string") {
+        enrollments = await storage.getEnrollmentsByLead(leadId);
+      } else if (sequenceId && typeof sequenceId === "string") {
+        enrollments = await storage.getEnrollmentsBySequence(sequenceId);
+      } else if (status === "active") {
+        enrollments = await storage.getActiveEnrollments();
+      } else {
+        enrollments = await storage.getActiveEnrollments();
+      }
+
+      res.json(enrollments);
+    } catch (error) {
+      console.error("Error fetching enrollments:", error);
+      res.status(500).json({ error: "Failed to fetch enrollments" });
+    }
+  });
+
+  app.get("/api/leads/:leadId/nurturing", async (req, res) => {
+    try {
+      const enrollments = await storage.getEnrollmentsByLead(req.params.leadId);
+      const messages = await storage.getScheduledMessagesByLead(req.params.leadId);
+      const engagements = await storage.getEngagementsByLead(req.params.leadId);
+      const tags = await storage.getTagsByLead(req.params.leadId);
+      res.json({ enrollments, messages, engagements, tags });
+    } catch (error) {
+      console.error("Error fetching lead nurturing data:", error);
+      res.status(500).json({ error: "Failed to fetch lead nurturing data" });
+    }
+  });
+
+  // Manually enroll a lead in nurturing
+  app.post("/api/leads/:leadId/nurturing/enroll", async (req, res) => {
+    try {
+      const lead = await storage.getLead(req.params.leadId);
+      if (!lead) {
+        return res.status(404).json({ error: "Lead not found" });
+      }
+
+      const business = await storage.getBusiness(lead.businessId);
+      if (!business) {
+        return res.status(404).json({ error: "Business not found" });
+      }
+
+      const agent = await storage.getAgentByType("nurturer");
+      const agentId = agent?.id || "nurturer-agent";
+
+      const result = await runNurturerAgent(agentId, {
+        businessId: business.id,
+        contactId: req.body.contactId,
+      });
+
+      res.json(result);
+    } catch (error) {
+      console.error("Error enrolling lead in nurturing:", error);
+      res.status(500).json({ error: "Failed to enroll lead in nurturing" });
+    }
+  });
+
+  // Pause/resume enrollment
+  app.patch("/api/nurturing/enrollments/:id", async (req, res) => {
+    try {
+      const { status } = req.body;
+      if (!["active", "paused", "completed", "unsubscribed"].includes(status)) {
+        return res.status(400).json({ error: "Invalid status" });
+      }
+
+      const updateData: any = { status };
+      if (status === "paused") {
+        updateData.pausedAt = new Date();
+      } else if (status === "completed") {
+        updateData.completedAt = new Date();
+      }
+
+      const updated = await storage.updateEnrollment(req.params.id, updateData);
+      if (!updated) {
+        return res.status(404).json({ error: "Enrollment not found" });
+      }
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating enrollment:", error);
+      res.status(500).json({ error: "Failed to update enrollment" });
+    }
+  });
+
+  // Scheduled messages
+  app.get("/api/nurturing/messages", async (req, res) => {
+    try {
+      const { leadId, status } = req.query;
+      let messages;
+
+      if (leadId && typeof leadId === "string") {
+        messages = await storage.getScheduledMessagesByLead(leadId);
+      } else if (status === "pending") {
+        messages = await storage.getPendingScheduledMessages();
+      } else {
+        // Return all pending messages by default
+        messages = await storage.getPendingScheduledMessages();
+      }
+
+      res.json(messages);
+    } catch (error) {
+      console.error("Error fetching scheduled messages:", error);
+      res.status(500).json({ error: "Failed to fetch scheduled messages" });
+    }
+  });
+
+  // Process pending messages manually
+  app.post("/api/nurturing/process", async (req, res) => {
+    try {
+      const agent = await storage.getAgentByType("nurturer");
+      const agentId = agent?.id || "nurturer-agent";
+
+      const sentCount = await processScheduledMessages(agentId);
+
+      await storage.createActivityLog({
+        actorType: "user",
+        actorId: null,
+        action: "nurturing_process_triggered",
+        metadata: { sentCount },
+      });
+
+      res.json({ success: true, messagesSent: sentCount });
+    } catch (error) {
+      console.error("Error processing nurturing messages:", error);
+      res.status(500).json({ error: "Failed to process nurturing messages" });
+    }
+  });
+
+  // Email tracking endpoints
+  app.get("/api/nurturing/track/open/:messageId", async (req, res) => {
+    try {
+      const agent = await storage.getAgentByType("nurturer");
+      const agentId = agent?.id || "nurturer-agent";
+
+      await handleMessageEngagement(agentId, req.params.messageId, "open");
+
+      // Return a 1x1 transparent pixel
+      const pixel = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
+      res.setHeader("Content-Type", "image/gif");
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+      res.send(pixel);
+    } catch (error) {
+      console.error("Error tracking email open:", error);
+      res.status(200).send(); // Still return 200 to not break email
+    }
+  });
+
+  app.get("/api/nurturing/track/click/:messageId", async (req, res) => {
+    try {
+      const agent = await storage.getAgentByType("nurturer");
+      const agentId = agent?.id || "nurturer-agent";
+
+      await handleMessageEngagement(agentId, req.params.messageId, "click");
+
+      const redirectUrl = req.query.url as string;
+      if (redirectUrl) {
+        res.redirect(decodeURIComponent(redirectUrl));
+      } else {
+        res.redirect("/");
+      }
+    } catch (error) {
+      console.error("Error tracking email click:", error);
+      const redirectUrl = req.query.url as string;
+      res.redirect(redirectUrl ? decodeURIComponent(redirectUrl) : "/");
+    }
+  });
+
+  // Unsubscribe endpoint
+  app.get("/api/nurturing/unsubscribe/:messageId", async (req, res) => {
+    try {
+      const agent = await storage.getAgentByType("nurturer");
+      const agentId = agent?.id || "nurturer-agent";
+
+      await handleMessageEngagement(agentId, req.params.messageId, "unsubscribe");
+
+      res.send(`
+        <html>
+          <head><title>Unsubscribed</title></head>
+          <body style="font-family: Arial, sans-serif; text-align: center; padding: 50px;">
+            <h1>You've been unsubscribed</h1>
+            <p>You will no longer receive emails from this sequence.</p>
+            <p>Mahalo for your time.</p>
+          </body>
+        </html>
+      `);
+    } catch (error) {
+      console.error("Error processing unsubscribe:", error);
+      res.status(500).send("Error processing unsubscribe request");
+    }
+  });
+
+  // Lead nurturing tags
+  app.get("/api/leads/:leadId/tags", async (req, res) => {
+    try {
+      const tags = await storage.getTagsByLead(req.params.leadId);
+      res.json(tags);
+    } catch (error) {
+      console.error("Error fetching lead tags:", error);
+      res.status(500).json({ error: "Failed to fetch lead tags" });
+    }
+  });
+
+  app.post("/api/leads/:leadId/tags", async (req, res) => {
+    try {
+      const { tag, source } = req.body;
+      if (!tag) {
+        return res.status(400).json({ error: "tag is required" });
+      }
+
+      const newTag = await storage.createLeadNurturingTag({
+        leadId: req.params.leadId,
+        tag,
+        source: source || "manual",
+      });
+
+      res.status(201).json(newTag);
+    } catch (error) {
+      console.error("Error creating lead tag:", error);
+      res.status(500).json({ error: "Failed to create lead tag" });
+    }
+  });
+
+  app.delete("/api/tags/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteLeadNurturingTag(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Tag not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting tag:", error);
+      res.status(500).json({ error: "Failed to delete tag" });
+    }
+  });
+
+  // ============================================================
+  // EVENT SUBSCRIPTIONS FOR NURTURING
+  // ============================================================
+
+  // Subscribe nurturer agent to CONTACT_ENRICHED events
+  eventBus.subscribe("CONTACT_ENRICHED", async (event) => {
+    try {
+      const agent = await storage.getAgentByType("nurturer");
+      if (!agent || agent.status !== "active") {
+        return; // Nurturer agent not active
+      }
+
+      const payload = event.payload as { business_id?: string; contact_id?: string };
+      if (payload.business_id) {
+        await runNurturerAgent(agent.id, {
+          businessId: payload.business_id,
+          contactId: payload.contact_id,
+        });
+      }
+    } catch (error) {
+      console.error("Error handling CONTACT_ENRICHED for nurturing:", error);
     }
   });
 }
