@@ -30,6 +30,8 @@ import {
   MessageEngagement, InsertMessageEngagement,
   LeadNurturingTag, InsertLeadNurturingTag,
   SampleSite, InsertSampleSite,
+  ApprovalEditRequest, InsertApprovalEditRequest,
+  ApprovalQueue, InsertApprovalQueue,
   agentDefinitions,
 } from "@shared/schema";
 
@@ -223,9 +225,24 @@ export interface IStorage {
   getSampleSite(id: string): Promise<SampleSite | undefined>;
   getSampleSiteBySlug(slug: string): Promise<SampleSite | undefined>;
   getSampleSitesByLead(leadId: string): Promise<SampleSite[]>;
+  getSampleSitesPendingApproval(): Promise<SampleSite[]>;
   createSampleSite(site: InsertSampleSite): Promise<SampleSite>;
   updateSampleSite(id: string, data: Partial<InsertSampleSite>): Promise<SampleSite | undefined>;
   deleteSampleSite(id: string): Promise<boolean>;
+
+  // Approval Queue
+  getApprovalQueue(): Promise<ApprovalQueue[]>;
+  getApprovalQueueItem(id: string): Promise<ApprovalQueue | undefined>;
+  createApprovalQueueItem(item: InsertApprovalQueue): Promise<ApprovalQueue>;
+  updateApprovalQueueItem(id: string, data: Partial<InsertApprovalQueue>): Promise<ApprovalQueue | undefined>;
+  deleteApprovalQueueItem(id: string): Promise<boolean>;
+
+  // Approval Edit Requests (Chat)
+  getEditRequestsByItem(itemType: string, itemId: string): Promise<ApprovalEditRequest[]>;
+  createEditRequest(request: InsertApprovalEditRequest): Promise<ApprovalEditRequest>;
+
+  // Messages pending approval
+  getScheduledMessagesPendingApproval(): Promise<ScheduledMessage[]>;
 }
 
 export class MemStorage implements IStorage {
@@ -259,6 +276,8 @@ export class MemStorage implements IStorage {
   private messageEngagements: Map<string, MessageEngagement> = new Map();
   private leadNurturingTags: Map<string, LeadNurturingTag> = new Map();
   private sampleSites: Map<string, SampleSite> = new Map();
+  private approvalQueue: Map<string, ApprovalQueue> = new Map();
+  private approvalEditRequests: Map<string, ApprovalEditRequest> = new Map();
 
   constructor() {
     this.seedData();
@@ -1323,8 +1342,12 @@ export class MemStorage implements IStorage {
       qrCodeDataUrl: insertSite.qrCodeDataUrl ?? null,
       viewCount: 0,
       lastViewedAt: null,
-      status: insertSite.status ?? "generating",
+      status: insertSite.status ?? "pending_approval",
       expiresAt: insertSite.expiresAt ?? null,
+      approvalStatus: insertSite.approvalStatus ?? "pending",
+      approvedBy: insertSite.approvedBy ?? null,
+      approvedAt: insertSite.approvedAt ?? null,
+      rejectionReason: insertSite.rejectionReason ?? null,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
@@ -1342,6 +1365,82 @@ export class MemStorage implements IStorage {
 
   async deleteSampleSite(id: string): Promise<boolean> {
     return this.sampleSites.delete(id);
+  }
+
+  async getSampleSitesPendingApproval(): Promise<SampleSite[]> {
+    return Array.from(this.sampleSites.values()).filter(s => s.approvalStatus === "pending");
+  }
+
+  // Approval Queue
+  async getApprovalQueue(): Promise<ApprovalQueue[]> {
+    return Array.from(this.approvalQueue.values()).sort((a, b) =>
+      new Date(b.createdAt!).getTime() - new Date(a.createdAt!).getTime()
+    );
+  }
+
+  async getApprovalQueueItem(id: string): Promise<ApprovalQueue | undefined> {
+    return this.approvalQueue.get(id);
+  }
+
+  async createApprovalQueueItem(item: InsertApprovalQueue): Promise<ApprovalQueue> {
+    const id = randomUUID();
+    const queueItem: ApprovalQueue = {
+      id,
+      itemType: item.itemType,
+      itemId: item.itemId,
+      leadId: item.leadId,
+      businessName: item.businessName,
+      previewTitle: item.previewTitle ?? null,
+      previewContent: item.previewContent ?? null,
+      status: item.status ?? "pending",
+      priority: item.priority ?? 0,
+      createdAt: new Date(),
+      reviewedAt: null,
+      reviewedBy: null,
+    };
+    this.approvalQueue.set(id, queueItem);
+    return queueItem;
+  }
+
+  async updateApprovalQueueItem(id: string, data: Partial<InsertApprovalQueue>): Promise<ApprovalQueue | undefined> {
+    const item = this.approvalQueue.get(id);
+    if (!item) return undefined;
+    const updated = { ...item, ...data };
+    this.approvalQueue.set(id, updated);
+    return updated;
+  }
+
+  async deleteApprovalQueueItem(id: string): Promise<boolean> {
+    return this.approvalQueue.delete(id);
+  }
+
+  // Approval Edit Requests
+  async getEditRequestsByItem(itemType: string, itemId: string): Promise<ApprovalEditRequest[]> {
+    return Array.from(this.approvalEditRequests.values())
+      .filter(r => r.itemType === itemType && r.itemId === itemId)
+      .sort((a, b) => new Date(a.createdAt!).getTime() - new Date(b.createdAt!).getTime());
+  }
+
+  async createEditRequest(request: InsertApprovalEditRequest): Promise<ApprovalEditRequest> {
+    const id = randomUUID();
+    const editRequest: ApprovalEditRequest = {
+      id,
+      itemType: request.itemType,
+      itemId: request.itemId,
+      leadId: request.leadId,
+      role: request.role,
+      message: request.message,
+      appliedChanges: request.appliedChanges ?? null,
+      status: request.status ?? "pending",
+      createdAt: new Date(),
+    };
+    this.approvalEditRequests.set(id, editRequest);
+    return editRequest;
+  }
+
+  // Messages pending approval
+  async getScheduledMessagesPendingApproval(): Promise<ScheduledMessage[]> {
+    return Array.from(this.scheduledMessages.values()).filter(m => m.status === "pending_approval");
   }
 }
 

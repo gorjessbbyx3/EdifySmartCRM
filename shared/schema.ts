@@ -933,7 +933,7 @@ export type LeadNurturingEnrollment = typeof leadNurturingEnrollments.$inferSele
 // ============================================================
 // SCHEDULED MESSAGE (Messages queued to be sent)
 // ============================================================
-export const scheduledMessageStatusEnum = ["pending", "sent", "failed", "cancelled"] as const;
+export const scheduledMessageStatusEnum = ["pending_approval", "approved", "pending", "sent", "failed", "cancelled", "rejected"] as const;
 export type ScheduledMessageStatus = typeof scheduledMessageStatusEnum[number];
 
 export const scheduledMessages = pgTable("scheduled_messages", {
@@ -944,11 +944,19 @@ export const scheduledMessages = pgTable("scheduled_messages", {
   contactId: varchar("contact_id"),
   channel: text("channel").notNull(), // email or sms
   scheduledFor: timestamp("scheduled_for").notNull(),
-  status: text("status").notNull().default("pending"),
+  status: text("status").notNull().default("pending_approval"),
   subject: text("subject"), // for email
   body: text("body").notNull(),
   sentAt: timestamp("sent_at"),
   errorMessage: text("error_message"),
+  // Approval workflow fields
+  approvalStatus: text("approval_status").default("pending"), // pending, approved, rejected
+  approvedBy: varchar("approved_by"),
+  approvedAt: timestamp("approved_at"),
+  rejectionReason: text("rejection_reason"),
+  // Original content before edits (for comparison)
+  originalBody: text("original_body"),
+  originalSubject: text("original_subject"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -1005,7 +1013,7 @@ export type LeadNurturingTag = typeof leadNurturingTags.$inferSelect;
 // ============================================================
 // SAMPLE SITES (Mock websites generated for leads)
 // ============================================================
-export const sampleSiteStatusEnum = ["generating", "active", "expired", "archived"] as const;
+export const sampleSiteStatusEnum = ["generating", "pending_approval", "approved", "rejected", "active", "expired", "archived"] as const;
 export type SampleSiteStatus = typeof sampleSiteStatusEnum[number];
 
 export const sampleSites = pgTable("sample_sites", {
@@ -1037,8 +1045,13 @@ export const sampleSites = pgTable("sample_sites", {
   viewCount: integer("view_count").default(0),
   lastViewedAt: timestamp("last_viewed_at"),
   // Status and timestamps
-  status: text("status").notNull().default("generating"),
+  status: text("status").notNull().default("pending_approval"),
   expiresAt: timestamp("expires_at"), // When the sample site link expires
+  // Approval workflow
+  approvalStatus: text("approval_status").default("pending"), // pending, approved, rejected
+  approvedBy: varchar("approved_by"),
+  approvedAt: timestamp("approved_at"),
+  rejectionReason: text("rejection_reason"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -1051,3 +1064,62 @@ export const insertSampleSiteSchema = createInsertSchema(sampleSites).omit({
 
 export type InsertSampleSite = z.infer<typeof insertSampleSiteSchema>;
 export type SampleSite = typeof sampleSites.$inferSelect;
+
+// ============================================================
+// APPROVAL EDIT REQUESTS (Chat messages for approval workflow)
+// ============================================================
+export const approvalItemTypeEnum = ["sample_site", "scheduled_message"] as const;
+export type ApprovalItemType = typeof approvalItemTypeEnum[number];
+
+export const approvalEditRequests = pgTable("approval_edit_requests", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  // What item is being edited
+  itemType: text("item_type").notNull(), // "sample_site" or "scheduled_message"
+  itemId: varchar("item_id").notNull(),
+  leadId: varchar("lead_id").notNull(),
+  // The edit request/chat message
+  role: text("role").notNull(), // "user" or "assistant"
+  message: text("message").notNull(),
+  // If AI made changes, store them here
+  appliedChanges: jsonb("applied_changes"), // { field: "tagline", before: "...", after: "..." }
+  // Status
+  status: text("status").default("pending"), // pending, applied, rejected
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertApprovalEditRequestSchema = createInsertSchema(approvalEditRequests).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertApprovalEditRequest = z.infer<typeof insertApprovalEditRequestSchema>;
+export type ApprovalEditRequest = typeof approvalEditRequests.$inferSelect;
+
+// ============================================================
+// APPROVAL QUEUE (Unified queue for items awaiting approval)
+// ============================================================
+export const approvalQueue = pgTable("approval_queue", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  itemType: text("item_type").notNull(), // "sample_site" or "scheduled_message"
+  itemId: varchar("item_id").notNull(),
+  leadId: varchar("lead_id").notNull(),
+  businessName: text("business_name").notNull(),
+  // Preview content for quick review
+  previewTitle: text("preview_title"),
+  previewContent: text("preview_content"),
+  // Status
+  status: text("status").notNull().default("pending"), // pending, approved, rejected
+  priority: integer("priority").default(0), // Higher = more urgent
+  // Timestamps
+  createdAt: timestamp("created_at").defaultNow(),
+  reviewedAt: timestamp("reviewed_at"),
+  reviewedBy: varchar("reviewed_by"),
+});
+
+export const insertApprovalQueueSchema = createInsertSchema(approvalQueue).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertApprovalQueue = z.infer<typeof insertApprovalQueueSchema>;
+export type ApprovalQueue = typeof approvalQueue.$inferSelect;

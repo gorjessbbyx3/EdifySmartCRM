@@ -31,6 +31,8 @@ import {
   MessageEngagement, InsertMessageEngagement, messageEngagements,
   LeadNurturingTag, InsertLeadNurturingTag, leadNurturingTags,
   SampleSite, InsertSampleSite, sampleSites,
+  ApprovalEditRequest, InsertApprovalEditRequest, approvalEditRequests,
+  ApprovalQueue, InsertApprovalQueue, approvalQueue,
   agentDefinitions,
 } from "@shared/schema";
 import { IStorage } from "./storage";
@@ -865,5 +867,60 @@ export class DatabaseStorage implements IStorage {
     await this.ensureInitialized();
     await db.delete(sampleSites).where(eq(sampleSites.id, id));
     return true;
+  }
+
+  async getSampleSitesPendingApproval(): Promise<SampleSite[]> {
+    await this.ensureInitialized();
+    return db.select().from(sampleSites).where(eq(sampleSites.approvalStatus, "pending"));
+  }
+
+  // Approval Queue
+  async getApprovalQueue(): Promise<ApprovalQueue[]> {
+    await this.ensureInitialized();
+    return db.select().from(approvalQueue).orderBy(desc(approvalQueue.createdAt));
+  }
+
+  async getApprovalQueueItem(id: string): Promise<ApprovalQueue | undefined> {
+    await this.ensureInitialized();
+    const [item] = await db.select().from(approvalQueue).where(eq(approvalQueue.id, id));
+    return item || undefined;
+  }
+
+  async createApprovalQueueItem(item: InsertApprovalQueue): Promise<ApprovalQueue> {
+    await this.ensureInitialized();
+    const [queueItem] = await db.insert(approvalQueue).values(item).returning();
+    return queueItem;
+  }
+
+  async updateApprovalQueueItem(id: string, data: Partial<InsertApprovalQueue>): Promise<ApprovalQueue | undefined> {
+    await this.ensureInitialized();
+    const [item] = await db.update(approvalQueue).set(data).where(eq(approvalQueue.id, id)).returning();
+    return item || undefined;
+  }
+
+  async deleteApprovalQueueItem(id: string): Promise<boolean> {
+    await this.ensureInitialized();
+    await db.delete(approvalQueue).where(eq(approvalQueue.id, id));
+    return true;
+  }
+
+  // Approval Edit Requests
+  async getEditRequestsByItem(itemType: string, itemId: string): Promise<ApprovalEditRequest[]> {
+    await this.ensureInitialized();
+    return db.select().from(approvalEditRequests)
+      .where(and(eq(approvalEditRequests.itemType, itemType), eq(approvalEditRequests.itemId, itemId)))
+      .orderBy(approvalEditRequests.createdAt);
+  }
+
+  async createEditRequest(request: InsertApprovalEditRequest): Promise<ApprovalEditRequest> {
+    await this.ensureInitialized();
+    const [editRequest] = await db.insert(approvalEditRequests).values(request).returning();
+    return editRequest;
+  }
+
+  // Messages pending approval
+  async getScheduledMessagesPendingApproval(): Promise<ScheduledMessage[]> {
+    await this.ensureInitialized();
+    return db.select().from(scheduledMessages).where(eq(scheduledMessages.status, "pending_approval"));
   }
 }

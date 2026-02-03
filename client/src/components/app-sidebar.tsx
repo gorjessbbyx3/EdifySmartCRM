@@ -13,6 +13,7 @@ import {
   Globe,
   Mail,
   QrCode,
+  CheckCircle,
 } from "lucide-react";
 import {
   Sidebar,
@@ -67,6 +68,12 @@ const mainNavItems = [
     url: "/sample-sites",
     icon: QrCode,
     badge: "Preview",
+  },
+  {
+    title: "Approval Queue",
+    url: "/approval-queue",
+    icon: CheckCircle,
+    badge: "Review",
   },
   {
     title: "Event Stream",

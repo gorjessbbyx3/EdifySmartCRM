@@ -180,32 +180,66 @@ async function scheduleSequenceMessages(
       sampleSiteQrCodeDataUrl: includeSampleSite ? context.sampleSiteQrCodeDataUrl : undefined,
     });
 
-    // Schedule email if channel includes email
+    // Schedule email if channel includes email (pending approval)
     if ((step.channel === "email" || step.channel === "both") && context.contactEmail) {
-      await storage.createScheduledMessage({
+      const emailBody = step.emailBody || personalizedContent.emailBody || getDefaultEmailBody(step.name, context);
+      const emailSubject = step.emailSubject || personalizedContent.emailSubject || getDefaultEmailSubject(step.name, context);
+
+      const emailMessage = await storage.createScheduledMessage({
         enrollmentId,
         stepId: step.id,
         leadId: context.leadId,
         contactId: context.contactId,
         channel: "email",
         scheduledFor,
-        body: step.emailBody || personalizedContent.emailBody || getDefaultEmailBody(step.name, context),
-        subject: step.emailSubject || personalizedContent.emailSubject || getDefaultEmailSubject(step.name, context),
+        body: emailBody,
+        subject: emailSubject,
+        status: "pending_approval", // Requires approval before sending
+        approvalStatus: "pending",
+        originalBody: emailBody, // Store original for comparison after edits
+        originalSubject: emailSubject,
+      });
+
+      // Add to approval queue
+      await storage.createApprovalQueueItem({
+        itemType: "scheduled_message",
+        itemId: emailMessage.id,
+        leadId: context.leadId,
+        businessName: context.businessName,
+        previewTitle: `Email: ${emailSubject}`,
+        previewContent: emailBody.substring(0, 200) + "...",
         status: "pending",
+        priority: step.delayMinutes === 0 ? 2 : 0, // Immediate messages are higher priority
       });
     }
 
-    // Schedule SMS if channel includes sms
+    // Schedule SMS if channel includes sms (pending approval)
     if ((step.channel === "sms" || step.channel === "both") && context.contactPhone) {
-      await storage.createScheduledMessage({
+      const smsBody = step.smsBody || personalizedContent.smsBody || getDefaultSMSBody(step.name, context);
+
+      const smsMessage = await storage.createScheduledMessage({
         enrollmentId,
         stepId: step.id,
         leadId: context.leadId,
         contactId: context.contactId,
         channel: "sms",
         scheduledFor,
-        body: step.smsBody || personalizedContent.smsBody || getDefaultSMSBody(step.name, context),
+        body: smsBody,
+        status: "pending_approval", // Requires approval before sending
+        approvalStatus: "pending",
+        originalBody: smsBody,
+      });
+
+      // Add to approval queue
+      await storage.createApprovalQueueItem({
+        itemType: "scheduled_message",
+        itemId: smsMessage.id,
+        leadId: context.leadId,
+        businessName: context.businessName,
+        previewTitle: `SMS to ${context.businessName}`,
+        previewContent: smsBody,
         status: "pending",
+        priority: step.delayMinutes === 0 ? 2 : 0,
       });
     }
   }
@@ -618,16 +652,16 @@ export async function runNurturerAgent(
   if (onlinePresence?.linkedinUrl) socialPlatforms.push("linkedin");
   if (onlinePresence?.tiktokUrl) socialPlatforms.push("tiktok");
 
-  // Generate a personalized sample site for this lead
-  let sampleSiteUrl: string | undefined;
-  let sampleSiteQrCodeDataUrl: string | undefined;
+  // Generate a personalized sample site for this lead (pending approval)
+  // Note: Sample site will be added to approval queue. The link will only be
+  // included in emails after BOTH the sample site AND the email are approved.
+  let sampleSiteId: string | undefined;
   try {
     const baseUrl = process.env.BASE_URL || "https://edifylimited.tech";
     const sampleSiteResult = await generateSampleSite(lead.id, businessId, baseUrl);
     if (sampleSiteResult) {
-      sampleSiteUrl = sampleSiteResult.url;
-      sampleSiteQrCodeDataUrl = sampleSiteResult.qrCodeDataUrl;
-      console.log(`[NurturerAgent] Generated sample site for ${business.name}: ${sampleSiteUrl}`);
+      sampleSiteId = sampleSiteResult.sampleSiteId;
+      console.log(`[NurturerAgent] Generated sample site for ${business.name} (pending approval)`);
     }
   } catch (error) {
     console.error(`[NurturerAgent] Failed to generate sample site for ${business.name}:`, error);
@@ -635,6 +669,8 @@ export async function runNurturerAgent(
   }
 
   // Build nurturing context with online presence data for AI personalization
+  // Note: Sample site info is NOT included yet - it will be added when both
+  // the sample site and email are approved
   const context: NurturingContext = {
     leadId: lead.id,
     businessId: business.id,
@@ -658,9 +694,9 @@ export async function runNurturerAgent(
     hasSocialMedia: onlinePresence?.socialPresence ?? false,
     socialPlatforms: socialPlatforms.length > 0 ? socialPlatforms : undefined,
     onlinePresenceStrength: onlinePresence?.onlinePresenceStrength || "none",
-    // Sample site info
-    sampleSiteUrl,
-    sampleSiteQrCodeDataUrl,
+    // Sample site info - not included until approved
+    sampleSiteUrl: undefined,
+    sampleSiteQrCodeDataUrl: undefined,
   };
 
   // Skip if no contact method available

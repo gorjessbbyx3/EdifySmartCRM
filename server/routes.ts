@@ -2166,6 +2166,329 @@ export async function registerRoutes(server: Server, app: Express): Promise<void
   });
 
   // ============================================================
+  // APPROVAL QUEUE ENDPOINTS
+  // ============================================================
+
+  // Get all items in approval queue
+  app.get("/api/approval-queue", async (req, res) => {
+    try {
+      const { status, itemType } = req.query;
+      let items = await storage.getApprovalQueue();
+
+      // Filter by status if provided
+      if (status && typeof status === "string") {
+        items = items.filter((item) => item.status === status);
+      }
+
+      // Filter by item type if provided
+      if (itemType && typeof itemType === "string") {
+        items = items.filter((item) => item.itemType === itemType);
+      }
+
+      // Enrich with additional data
+      const enrichedItems = await Promise.all(
+        items.map(async (item) => {
+          let itemData = null;
+          if (item.itemType === "sample_site") {
+            itemData = await storage.getSampleSite(item.itemId);
+          } else if (item.itemType === "scheduled_message") {
+            itemData = await storage.getScheduledMessage(item.itemId);
+          }
+
+          const lead = await storage.getLead(item.leadId);
+          const editRequests = await storage.getEditRequestsByItem(item.itemType, item.itemId);
+
+          return {
+            ...item,
+            itemData,
+            lead,
+            editRequestCount: editRequests.length,
+          };
+        })
+      );
+
+      res.json(enrichedItems);
+    } catch (error) {
+      console.error("Error fetching approval queue:", error);
+      res.status(500).json({ error: "Failed to fetch approval queue" });
+    }
+  });
+
+  // Get a single approval queue item
+  app.get("/api/approval-queue/:id", async (req, res) => {
+    try {
+      const item = await storage.getApprovalQueueItem(req.params.id);
+      if (!item) {
+        return res.status(404).json({ error: "Approval queue item not found" });
+      }
+
+      let itemData = null;
+      if (item.itemType === "sample_site") {
+        itemData = await storage.getSampleSite(item.itemId);
+      } else if (item.itemType === "scheduled_message") {
+        itemData = await storage.getScheduledMessage(item.itemId);
+      }
+
+      const lead = await storage.getLead(item.leadId);
+      const editRequests = await storage.getEditRequestsByItem(item.itemType, item.itemId);
+
+      res.json({
+        ...item,
+        itemData,
+        lead,
+        editRequests,
+      });
+    } catch (error) {
+      console.error("Error fetching approval queue item:", error);
+      res.status(500).json({ error: "Failed to fetch approval queue item" });
+    }
+  });
+
+  // Approve an item
+  app.post("/api/approval-queue/:id/approve", async (req, res) => {
+    try {
+      const item = await storage.getApprovalQueueItem(req.params.id);
+      if (!item) {
+        return res.status(404).json({ error: "Approval queue item not found" });
+      }
+
+      const { approvedBy } = req.body;
+      const now = new Date();
+
+      // Update the approval queue item
+      await storage.updateApprovalQueueItem(req.params.id, {
+        status: "approved",
+        reviewedAt: now,
+        reviewedBy: approvedBy || "dashboard-user",
+      });
+
+      // Update the underlying item based on type
+      if (item.itemType === "sample_site") {
+        await storage.updateSampleSite(item.itemId, {
+          status: "active",
+          approvalStatus: "approved",
+          approvedBy: approvedBy || "dashboard-user",
+          approvedAt: now,
+        });
+
+        await storage.createActivityLog({
+          actorType: "user",
+          actorId: approvedBy || "dashboard-user",
+          leadId: item.leadId,
+          action: "sample_site_approved",
+          metadata: { sampleSiteId: item.itemId },
+        });
+      } else if (item.itemType === "scheduled_message") {
+        const message = await storage.getScheduledMessage(item.itemId);
+
+        // Check if there's an associated sample site that needs to be linked
+        if (message) {
+          let updatedBody = message.body;
+
+          // Check for an approved sample site for this lead
+          const sampleSites = await storage.getSampleSitesByLead(item.leadId);
+          const approvedSite = sampleSites.find((s) => s.approvalStatus === "approved" && s.status === "active");
+
+          if (approvedSite && approvedSite.url) {
+            // Inject sample site link into the email if not already present
+            if (!updatedBody?.includes(approvedSite.url)) {
+              const siteLink = `\n\n---\nCheck out a preview of what your website could look like: ${approvedSite.url}`;
+              updatedBody = (updatedBody || "") + siteLink;
+            }
+          }
+
+          await storage.updateScheduledMessage(item.itemId, {
+            status: "pending", // Now ready to be sent
+            approvalStatus: "approved",
+            approvedBy: approvedBy || "dashboard-user",
+            approvedAt: now,
+            body: updatedBody,
+          });
+        }
+
+        await storage.createActivityLog({
+          actorType: "user",
+          actorId: approvedBy || "dashboard-user",
+          leadId: item.leadId,
+          action: "scheduled_message_approved",
+          metadata: { messageId: item.itemId },
+        });
+      }
+
+      // Emit approval event
+      await eventBus.publish("CONTENT_APPROVED", {
+        item_type: item.itemType,
+        item_id: item.itemId,
+        lead_id: item.leadId,
+        approved_by: approvedBy || "dashboard-user",
+      }, { sourceAgent: "approval-system" });
+
+      res.json({ success: true, message: `${item.itemType} approved successfully` });
+    } catch (error) {
+      console.error("Error approving item:", error);
+      res.status(500).json({ error: "Failed to approve item" });
+    }
+  });
+
+  // Reject an item
+  app.post("/api/approval-queue/:id/reject", async (req, res) => {
+    try {
+      const item = await storage.getApprovalQueueItem(req.params.id);
+      if (!item) {
+        return res.status(404).json({ error: "Approval queue item not found" });
+      }
+
+      const { rejectedBy, reason } = req.body;
+      const now = new Date();
+
+      // Update the approval queue item
+      await storage.updateApprovalQueueItem(req.params.id, {
+        status: "rejected",
+        reviewedAt: now,
+        reviewedBy: rejectedBy || "dashboard-user",
+      });
+
+      // Update the underlying item based on type
+      if (item.itemType === "sample_site") {
+        await storage.updateSampleSite(item.itemId, {
+          status: "rejected",
+          approvalStatus: "rejected",
+          rejectionReason: reason || "Rejected by user",
+        });
+
+        await storage.createActivityLog({
+          actorType: "user",
+          actorId: rejectedBy || "dashboard-user",
+          leadId: item.leadId,
+          action: "sample_site_rejected",
+          metadata: { sampleSiteId: item.itemId, reason },
+        });
+      } else if (item.itemType === "scheduled_message") {
+        await storage.updateScheduledMessage(item.itemId, {
+          status: "rejected",
+          approvalStatus: "rejected",
+          rejectionReason: reason || "Rejected by user",
+        });
+
+        await storage.createActivityLog({
+          actorType: "user",
+          actorId: rejectedBy || "dashboard-user",
+          leadId: item.leadId,
+          action: "scheduled_message_rejected",
+          metadata: { messageId: item.itemId, reason },
+        });
+      }
+
+      // Emit rejection event
+      await eventBus.publish("CONTENT_REJECTED", {
+        item_type: item.itemType,
+        item_id: item.itemId,
+        lead_id: item.leadId,
+        rejected_by: rejectedBy || "dashboard-user",
+        reason,
+      }, { sourceAgent: "approval-system" });
+
+      res.json({ success: true, message: `${item.itemType} rejected` });
+    } catch (error) {
+      console.error("Error rejecting item:", error);
+      res.status(500).json({ error: "Failed to reject item" });
+    }
+  });
+
+  // Get edit requests/chat history for an item
+  app.get("/api/approval-queue/:id/edit-requests", async (req, res) => {
+    try {
+      const item = await storage.getApprovalQueueItem(req.params.id);
+      if (!item) {
+        return res.status(404).json({ error: "Approval queue item not found" });
+      }
+
+      const editRequests = await storage.getEditRequestsByItem(item.itemType, item.itemId);
+      res.json(editRequests);
+    } catch (error) {
+      console.error("Error fetching edit requests:", error);
+      res.status(500).json({ error: "Failed to fetch edit requests" });
+    }
+  });
+
+  // Submit an edit request (chat message for AI editing)
+  app.post("/api/approval-queue/:id/edit-request", async (req, res) => {
+    try {
+      const item = await storage.getApprovalQueueItem(req.params.id);
+      if (!item) {
+        return res.status(404).json({ error: "Approval queue item not found" });
+      }
+
+      const { message } = req.body;
+      if (!message) {
+        return res.status(400).json({ error: "message is required" });
+      }
+
+      // Save the user's edit request
+      const userRequest = await storage.createEditRequest({
+        itemType: item.itemType,
+        itemId: item.itemId,
+        leadId: item.leadId,
+        role: "user",
+        message,
+        status: "pending",
+      });
+
+      // Process with AI and apply changes
+      const { processEditRequest } = await import("./services/approvalProcessor");
+      const result = await processEditRequest(item, message);
+
+      // Save the AI's response
+      const aiResponse = await storage.createEditRequest({
+        itemType: item.itemType,
+        itemId: item.itemId,
+        leadId: item.leadId,
+        role: "assistant",
+        message: result.response,
+        appliedChanges: result.appliedChanges,
+        status: result.success ? "applied" : "failed",
+      });
+
+      await storage.createActivityLog({
+        actorType: "user",
+        actorId: "dashboard-user",
+        leadId: item.leadId,
+        action: "edit_request_submitted",
+        metadata: {
+          itemType: item.itemType,
+          itemId: item.itemId,
+          requestMessage: message,
+          changesApplied: result.success,
+        },
+      });
+
+      res.json({
+        userRequest,
+        aiResponse,
+        success: result.success,
+        updatedItem: result.updatedItem,
+      });
+    } catch (error) {
+      console.error("Error processing edit request:", error);
+      res.status(500).json({ error: "Failed to process edit request" });
+    }
+  });
+
+  // Delete an approval queue item
+  app.delete("/api/approval-queue/:id", async (req, res) => {
+    try {
+      const success = await storage.deleteApprovalQueueItem(req.params.id);
+      if (!success) {
+        return res.status(404).json({ error: "Approval queue item not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting approval queue item:", error);
+      res.status(500).json({ error: "Failed to delete approval queue item" });
+    }
+  });
+
+  // ============================================================
   // EVENT SUBSCRIPTIONS FOR NURTURING
   // ============================================================
 

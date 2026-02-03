@@ -295,7 +295,7 @@ export async function generateSampleSite(
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + 30);
 
-    // Create sample site record
+    // Create sample site record (pending approval - won't be included in emails until approved)
     const sampleSite = await storage.createSampleSite({
       leadId,
       businessId,
@@ -315,17 +315,31 @@ export async function generateSampleSite(
       hasGoogleMap: true,
       hasSocialLinks: socialPlatforms.length > 0,
       qrCodeDataUrl,
-      status: "active",
+      status: "pending_approval",
+      approvalStatus: "pending",
       expiresAt,
     });
 
-    console.log(`[SampleSiteGenerator] Created sample site for ${business.name}: ${siteUrl}`);
+    // Add to approval queue for human review
+    await storage.createApprovalQueueItem({
+      itemType: "sample_site",
+      itemId: sampleSite.id,
+      leadId,
+      businessName: business.name,
+      previewTitle: `Sample Website: ${business.name}`,
+      previewContent: content.tagline || `${industry} website preview`,
+      status: "pending",
+      priority: 1, // Sample sites are high priority
+    });
+
+    console.log(`[SampleSiteGenerator] Created sample site for ${business.name} (pending approval): ${siteUrl}`);
 
     return {
       sampleSiteId: sampleSite.id,
       slug,
       url: siteUrl,
       qrCodeDataUrl,
+      status: "pending_approval", // Let caller know it needs approval
     };
   } catch (error) {
     console.error("[SampleSiteGenerator] Failed to generate sample site:", error);
