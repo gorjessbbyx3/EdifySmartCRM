@@ -24,6 +24,7 @@ import {
   getOptimalSendTime,
   detectReplyIntent,
 } from "../../services/aiPersonalizationService";
+import { generateSampleSite } from "../../services/sampleSiteGenerator";
 
 interface NurturingContext {
   leadId: string;
@@ -48,6 +49,9 @@ interface NurturingContext {
   hasSocialMedia: boolean;
   socialPlatforms?: string[];
   onlinePresenceStrength: string;
+  // Sample site info
+  sampleSiteUrl?: string;
+  sampleSiteQrCodeDataUrl?: string;
 }
 
 // Default sequence configuration (if no active sequence exists)
@@ -152,7 +156,8 @@ async function scheduleSequenceMessages(
     // Determine message type for AI personalization
     const messageType = getMessageType(step.name);
 
-    // Generate AI-personalized content
+    // Generate AI-personalized content (include sample site for welcome and follow-up messages)
+    const includeSampleSite = messageType === "welcome" || messageType === "followUp24h";
     const personalizedContent = await generatePersonalizedContent({
       businessName: context.businessName,
       contactName: context.contactName,
@@ -170,6 +175,9 @@ async function scheduleSequenceMessages(
       socialPlatforms: context.socialPlatforms,
       onlinePresenceStrength: context.onlinePresenceStrength,
       messageType,
+      // Include sample site info for welcome and first follow-up
+      sampleSiteUrl: includeSampleSite ? context.sampleSiteUrl : undefined,
+      sampleSiteQrCodeDataUrl: includeSampleSite ? context.sampleSiteQrCodeDataUrl : undefined,
     });
 
     // Schedule email if channel includes email
@@ -610,6 +618,22 @@ export async function runNurturerAgent(
   if (onlinePresence?.linkedinUrl) socialPlatforms.push("linkedin");
   if (onlinePresence?.tiktokUrl) socialPlatforms.push("tiktok");
 
+  // Generate a personalized sample site for this lead
+  let sampleSiteUrl: string | undefined;
+  let sampleSiteQrCodeDataUrl: string | undefined;
+  try {
+    const baseUrl = process.env.BASE_URL || "https://edifylimited.tech";
+    const sampleSiteResult = await generateSampleSite(lead.id, businessId, baseUrl);
+    if (sampleSiteResult) {
+      sampleSiteUrl = sampleSiteResult.url;
+      sampleSiteQrCodeDataUrl = sampleSiteResult.qrCodeDataUrl;
+      console.log(`[NurturerAgent] Generated sample site for ${business.name}: ${sampleSiteUrl}`);
+    }
+  } catch (error) {
+    console.error(`[NurturerAgent] Failed to generate sample site for ${business.name}:`, error);
+    // Continue without sample site - it's an enhancement, not required
+  }
+
   // Build nurturing context with online presence data for AI personalization
   const context: NurturingContext = {
     leadId: lead.id,
@@ -634,6 +658,9 @@ export async function runNurturerAgent(
     hasSocialMedia: onlinePresence?.socialPresence ?? false,
     socialPlatforms: socialPlatforms.length > 0 ? socialPlatforms : undefined,
     onlinePresenceStrength: onlinePresence?.onlinePresenceStrength || "none",
+    // Sample site info
+    sampleSiteUrl,
+    sampleSiteQrCodeDataUrl,
   };
 
   // Skip if no contact method available

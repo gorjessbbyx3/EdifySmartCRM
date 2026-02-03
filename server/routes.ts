@@ -4,6 +4,7 @@ import { storage } from "./storage";
 import { eventBus } from "./eventBus";
 import { runCrawlerAgent, runVerifierAgent, runContactAgent, runCallerAgent, isVapiConfigured, handleVapiWebhook, runNurturerAgent, processScheduledMessages, handleMessageEngagement, handleEmailReply, isNurturingConfigured } from "./ai/agents";
 import { isAIConfigured } from "./ai/client";
+import { generateSampleSite, getSampleSiteBySlug, recordSampleSiteView, generateSampleSiteHTML } from "./services/sampleSiteGenerator";
 import { 
   insertLeadSchema, insertBusinessSchema, insertContactSchema, 
   insertCallSchema, insertCallTranscriptSchema, insertCallOutcomeSchema,
@@ -1958,6 +1959,209 @@ export async function registerRoutes(server: Server, app: Express): Promise<void
     } catch (error) {
       console.error("Error deleting tag:", error);
       res.status(500).json({ error: "Failed to delete tag" });
+    }
+  });
+
+  // ============================================================
+  // SAMPLE SITES (Mock websites for leads)
+  // ============================================================
+
+  // Generate a sample site for a lead
+  app.post("/api/leads/:leadId/sample-site", async (req, res) => {
+    try {
+      const lead = await storage.getLead(req.params.leadId);
+      if (!lead) {
+        return res.status(404).json({ error: "Lead not found" });
+      }
+
+      const baseUrl = process.env.BASE_URL || "https://edifylimited.tech";
+      const result = await generateSampleSite(req.params.leadId, lead.businessId, baseUrl);
+
+      if (!result) {
+        return res.status(500).json({ error: "Failed to generate sample site" });
+      }
+
+      await storage.createActivityLog({
+        actorType: "system",
+        actorId: "sample-site-generator",
+        leadId: req.params.leadId,
+        action: "sample_site_generated",
+        metadata: {
+          sampleSiteId: result.sampleSiteId,
+          url: result.url,
+        },
+      });
+
+      res.status(201).json(result);
+    } catch (error) {
+      console.error("Error generating sample site:", error);
+      res.status(500).json({ error: "Failed to generate sample site" });
+    }
+  });
+
+  // Get sample sites for a lead
+  app.get("/api/leads/:leadId/sample-sites", async (req, res) => {
+    try {
+      const sites = await storage.getSampleSitesByLead(req.params.leadId);
+      res.json(sites);
+    } catch (error) {
+      console.error("Error fetching sample sites:", error);
+      res.status(500).json({ error: "Failed to fetch sample sites" });
+    }
+  });
+
+  // Get sample site by ID
+  app.get("/api/sample-sites/:id", async (req, res) => {
+    try {
+      const site = await storage.getSampleSite(req.params.id);
+      if (!site) {
+        return res.status(404).json({ error: "Sample site not found" });
+      }
+      res.json(site);
+    } catch (error) {
+      console.error("Error fetching sample site:", error);
+      res.status(500).json({ error: "Failed to fetch sample site" });
+    }
+  });
+
+  // Update sample site
+  app.patch("/api/sample-sites/:id", async (req, res) => {
+    try {
+      const site = await storage.getSampleSite(req.params.id);
+      if (!site) {
+        return res.status(404).json({ error: "Sample site not found" });
+      }
+
+      const {
+        tagline,
+        aboutText,
+        servicesJson,
+        testimonials,
+        contactInfo,
+        colorScheme,
+        heroImageUrl,
+        galleryImages,
+        hasOnlineBooking,
+        hasContactForm,
+        hasGoogleMap,
+        hasSocialLinks,
+        status,
+        expiresAt,
+      } = req.body;
+
+      const updates: Record<string, unknown> = {};
+      if (tagline !== undefined) updates.tagline = tagline;
+      if (aboutText !== undefined) updates.aboutText = aboutText;
+      if (servicesJson !== undefined) updates.servicesJson = servicesJson;
+      if (testimonials !== undefined) updates.testimonials = testimonials;
+      if (contactInfo !== undefined) updates.contactInfo = contactInfo;
+      if (colorScheme !== undefined) updates.colorScheme = colorScheme;
+      if (heroImageUrl !== undefined) updates.heroImageUrl = heroImageUrl;
+      if (galleryImages !== undefined) updates.galleryImages = galleryImages;
+      if (hasOnlineBooking !== undefined) updates.hasOnlineBooking = hasOnlineBooking;
+      if (hasContactForm !== undefined) updates.hasContactForm = hasContactForm;
+      if (hasGoogleMap !== undefined) updates.hasGoogleMap = hasGoogleMap;
+      if (hasSocialLinks !== undefined) updates.hasSocialLinks = hasSocialLinks;
+      if (status !== undefined) updates.status = status;
+      if (expiresAt !== undefined) updates.expiresAt = new Date(expiresAt);
+
+      const updatedSite = await storage.updateSampleSite(req.params.id, updates as any);
+
+      await storage.createActivityLog({
+        actorType: "user",
+        actorId: "dashboard-user",
+        leadId: site.leadId,
+        action: "sample_site_updated",
+        metadata: {
+          sampleSiteId: site.id,
+          fieldsUpdated: Object.keys(updates),
+        },
+      });
+
+      res.json(updatedSite);
+    } catch (error) {
+      console.error("Error updating sample site:", error);
+      res.status(500).json({ error: "Failed to update sample site" });
+    }
+  });
+
+  // Delete sample site
+  app.delete("/api/sample-sites/:id", async (req, res) => {
+    try {
+      const success = await storage.deleteSampleSite(req.params.id);
+      if (!success) {
+        return res.status(404).json({ error: "Sample site not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting sample site:", error);
+      res.status(500).json({ error: "Failed to delete sample site" });
+    }
+  });
+
+  // Public route to view sample site (this would be served at edifylimited.tech/sample/:slug)
+  app.get("/sample/:slug", async (req, res) => {
+    try {
+      const site = await getSampleSiteBySlug(req.params.slug);
+
+      if (!site) {
+        return res.status(404).send(`
+          <html>
+            <head><title>Page Not Found</title></head>
+            <body style="font-family: Arial, sans-serif; text-align: center; padding: 50px;">
+              <h1>Sample Site Not Found</h1>
+              <p>This preview may have expired or the link is incorrect.</p>
+              <a href="https://edifylimited.tech">Visit Edify Limited</a>
+            </body>
+          </html>
+        `);
+      }
+
+      // Check if expired
+      if (site.expiresAt && new Date(site.expiresAt) < new Date()) {
+        return res.status(410).send(`
+          <html>
+            <head><title>Preview Expired</title></head>
+            <body style="font-family: Arial, sans-serif; text-align: center; padding: 50px;">
+              <h1>Preview Expired</h1>
+              <p>This sample website preview has expired.</p>
+              <a href="https://edifylimited.tech">Contact us to see an updated preview</a>
+            </body>
+          </html>
+        `);
+      }
+
+      // Record the view
+      await recordSampleSiteView(req.params.slug);
+
+      // Generate and serve the HTML
+      const html = generateSampleSiteHTML(site as any);
+      res.setHeader("Content-Type", "text/html");
+      res.send(html);
+    } catch (error) {
+      console.error("Error serving sample site:", error);
+      res.status(500).send("Error loading preview");
+    }
+  });
+
+  // Get sample site QR code image
+  app.get("/api/sample-sites/:id/qrcode", async (req, res) => {
+    try {
+      const site = await storage.getSampleSite(req.params.id);
+      if (!site || !site.qrCodeDataUrl) {
+        return res.status(404).json({ error: "QR code not found" });
+      }
+
+      // Return QR code as image
+      const base64Data = site.qrCodeDataUrl.replace(/^data:image\/png;base64,/, "");
+      const imgBuffer = Buffer.from(base64Data, "base64");
+
+      res.setHeader("Content-Type", "image/png");
+      res.setHeader("Content-Length", imgBuffer.length);
+      res.send(imgBuffer);
+    } catch (error) {
+      console.error("Error fetching QR code:", error);
+      res.status(500).json({ error: "Failed to fetch QR code" });
     }
   });
 

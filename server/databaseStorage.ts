@@ -30,6 +30,7 @@ import {
   ScheduledMessage, InsertScheduledMessage, scheduledMessages,
   MessageEngagement, InsertMessageEngagement, messageEngagements,
   LeadNurturingTag, InsertLeadNurturingTag, leadNurturingTags,
+  SampleSite, InsertSampleSite, sampleSites,
   agentDefinitions,
 } from "@shared/schema";
 import { IStorage } from "./storage";
@@ -827,6 +828,42 @@ export class DatabaseStorage implements IStorage {
   async deleteLeadNurturingTag(id: string): Promise<boolean> {
     await this.ensureInitialized();
     await db.delete(leadNurturingTags).where(eq(leadNurturingTags.id, id));
+    return true;
+  }
+
+  // Sample Sites
+  async getSampleSite(id: string): Promise<SampleSite | undefined> {
+    await this.ensureInitialized();
+    const [site] = await db.select().from(sampleSites).where(eq(sampleSites.id, id));
+    return site || undefined;
+  }
+
+  async getSampleSiteBySlug(slug: string): Promise<SampleSite | undefined> {
+    await this.ensureInitialized();
+    const [site] = await db.select().from(sampleSites).where(eq(sampleSites.slug, slug));
+    return site || undefined;
+  }
+
+  async getSampleSitesByLead(leadId: string): Promise<SampleSite[]> {
+    await this.ensureInitialized();
+    return db.select().from(sampleSites).where(eq(sampleSites.leadId, leadId));
+  }
+
+  async createSampleSite(insertSite: InsertSampleSite): Promise<SampleSite> {
+    await this.ensureInitialized();
+    const [site] = await db.insert(sampleSites).values(insertSite).returning();
+    return site;
+  }
+
+  async updateSampleSite(id: string, data: Partial<InsertSampleSite>): Promise<SampleSite | undefined> {
+    await this.ensureInitialized();
+    const [site] = await db.update(sampleSites).set({ ...data, updatedAt: new Date() }).where(eq(sampleSites.id, id)).returning();
+    return site || undefined;
+  }
+
+  async deleteSampleSite(id: string): Promise<boolean> {
+    await this.ensureInitialized();
+    await db.delete(sampleSites).where(eq(sampleSites.id, id));
     return true;
   }
 }

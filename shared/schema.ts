@@ -1001,3 +1001,53 @@ export const insertLeadNurturingTagSchema = createInsertSchema(leadNurturingTags
 
 export type InsertLeadNurturingTag = z.infer<typeof insertLeadNurturingTagSchema>;
 export type LeadNurturingTag = typeof leadNurturingTags.$inferSelect;
+
+// ============================================================
+// SAMPLE SITES (Mock websites generated for leads)
+// ============================================================
+export const sampleSiteStatusEnum = ["generating", "active", "expired", "archived"] as const;
+export type SampleSiteStatus = typeof sampleSiteStatusEnum[number];
+
+export const sampleSites = pgTable("sample_sites", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  leadId: varchar("lead_id").notNull(),
+  businessId: varchar("business_id").notNull(),
+  // URL slug (e.g., "hairsalon808" for edifylimited.tech/sample/hairsalon808)
+  slug: varchar("slug").notNull().unique(),
+  // Generated site content
+  businessName: text("business_name").notNull(),
+  tagline: text("tagline"),
+  industry: text("industry"),
+  heroImageUrl: text("hero_image_url"),
+  colorScheme: jsonb("color_scheme"), // { primary: "#...", secondary: "#...", accent: "#..." }
+  // Content sections
+  aboutText: text("about_text"),
+  servicesJson: jsonb("services_json"), // Array of { name, description, price? }
+  contactInfo: jsonb("contact_info"), // { phone, email, address, hours }
+  testimonials: jsonb("testimonials"), // Array of { name, text, rating }
+  galleryImages: jsonb("gallery_images"), // Array of image URLs
+  // Features shown
+  hasOnlineBooking: boolean("has_online_booking").default(true),
+  hasContactForm: boolean("has_contact_form").default(true),
+  hasGoogleMap: boolean("has_google_map").default(true),
+  hasSocialLinks: boolean("has_social_links").default(true),
+  // QR Code
+  qrCodeDataUrl: text("qr_code_data_url"), // Base64 encoded QR code image
+  // Tracking
+  viewCount: integer("view_count").default(0),
+  lastViewedAt: timestamp("last_viewed_at"),
+  // Status and timestamps
+  status: text("status").notNull().default("generating"),
+  expiresAt: timestamp("expires_at"), // When the sample site link expires
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const insertSampleSiteSchema = createInsertSchema(sampleSites).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertSampleSite = z.infer<typeof insertSampleSiteSchema>;
+export type SampleSite = typeof sampleSites.$inferSelect;

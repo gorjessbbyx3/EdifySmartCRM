@@ -29,6 +29,9 @@ interface PersonalizationContext {
   onlinePresenceStrength: string;
   // Message type
   messageType: "welcome" | "followUp24h" | "followUp48h" | "reEngagement";
+  // Sample site info (for personalized preview)
+  sampleSiteUrl?: string;
+  sampleSiteQrCodeDataUrl?: string;
 }
 
 interface PersonalizedContent {
@@ -47,6 +50,7 @@ Key principles:
 - Keep it conversational and human
 - Highlight how a website would help THEIR specific business type
 - Never be pushy - offer genuine help
+- When a SAMPLE SITE URL is provided, prominently feature it! This is a personalized preview that shows what their website could look like
 
 IMPORTANT: Return valid JSON with exactly these fields:
 {
@@ -103,6 +107,19 @@ function buildPersonalizationPrompt(
     reEngagement: "Re-engagement after going cold - reconnect warmly",
   };
 
+  const sampleSiteSection = context.sampleSiteUrl ? `
+
+PERSONALIZED SAMPLE WEBSITE:
+We've created a personalized website preview just for them!
+URL: ${context.sampleSiteUrl}
+
+This is a HUGE selling point - make sure to:
+1. In the email, include a prominent button/link to view their sample website
+2. Emphasize this is FREE and made specifically for them
+3. Mention they can view it on their phone (we have a QR code too)
+4. Create excitement about seeing what their online presence COULD look like
+` : "";
+
   return `Write a ${context.messageType} message for:
 
 BUSINESS INFO:
@@ -113,7 +130,7 @@ BUSINESS INFO:
 
 THEIR ONLINE PRESENCE GAPS:
 ${presenceGaps.length > 0 ? presenceGaps.map(g => `- ${g}`).join("\n") : "- Very limited online presence"}
-
+${sampleSiteSection}
 ${industryContext}
 
 MESSAGE TYPE: ${messageTypeDescriptions[context.messageType]}
@@ -266,6 +283,18 @@ function getGenericSubject(context: PersonalizationContext): string {
 }
 
 function getGenericEmailBody(context: PersonalizationContext): string {
+  const sampleSiteSection = context.sampleSiteUrl ? `
+          <div style="background: linear-gradient(135deg, #1976D2 0%, #455A64 100%); color: white; padding: 30px; border-radius: 10px; margin: 25px 0; text-align: center;">
+            <h2 style="margin: 0 0 15px 0; font-size: 24px;">We Built You a Sample Website!</h2>
+            <p style="margin: 0 0 20px 0; font-size: 16px;">See what ${context.businessName} could look like online</p>
+            <a href="${context.sampleSiteUrl}" style="display: inline-block; background: #FF7043; color: white; padding: 15px 40px; border-radius: 30px; text-decoration: none; font-weight: bold; font-size: 18px;">View Your Sample Site</a>
+            ${context.sampleSiteQrCodeDataUrl ? `
+            <p style="margin-top: 20px; font-size: 14px;">Or scan this QR code on your phone:</p>
+            <img src="${context.sampleSiteQrCodeDataUrl}" alt="QR Code" style="width: 120px; height: 120px; margin-top: 10px; background: white; padding: 5px; border-radius: 5px;">
+            ` : ""}
+          </div>
+  ` : "";
+
   return `
     <html>
       <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
@@ -274,6 +303,7 @@ function getGenericEmailBody(context: PersonalizationContext): string {
           <p>I noticed ${context.businessName} could benefit from a stronger online presence.
           At Edify Limited, we help Hawaii businesses like yours get found online with
           professional, mobile-friendly websites.</p>
+          ${sampleSiteSection}
           <p>Would you be interested in a free 15-minute consultation to discuss how we could help?</p>
           <p>Mahalo,<br>The Edify Team</p>
         </div>
@@ -283,6 +313,9 @@ function getGenericEmailBody(context: PersonalizationContext): string {
 }
 
 function getGenericSMSBody(context: PersonalizationContext): string {
+  if (context.sampleSiteUrl) {
+    return `Aloha! We made a sample website for ${context.businessName}! Check it out: ${context.sampleSiteUrl} - Edify`;
+  }
   return `Aloha! Noticed ${context.businessName} could use a website. Want a free consult? Reply YES - Edify Limited`;
 }
 

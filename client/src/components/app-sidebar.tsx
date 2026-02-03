@@ -12,6 +12,7 @@ import {
   Building2,
   Globe,
   Mail,
+  QrCode,
 } from "lucide-react";
 import {
   Sidebar,
@@ -60,6 +61,12 @@ const mainNavItems = [
     url: "/nurturing",
     icon: Mail,
     badge: "Auto",
+  },
+  {
+    title: "Sample Sites",
+    url: "/sample-sites",
+    icon: QrCode,
+    badge: "Preview",
   },
   {
     title: "Event Stream",

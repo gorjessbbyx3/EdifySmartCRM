@@ -29,6 +29,7 @@ import {
   ScheduledMessage, InsertScheduledMessage,
   MessageEngagement, InsertMessageEngagement,
   LeadNurturingTag, InsertLeadNurturingTag,
+  SampleSite, InsertSampleSite,
   agentDefinitions,
 } from "@shared/schema";
 
@@ -217,6 +218,14 @@ export interface IStorage {
   getTagsByLead(leadId: string): Promise<LeadNurturingTag[]>;
   createLeadNurturingTag(tag: InsertLeadNurturingTag): Promise<LeadNurturingTag>;
   deleteLeadNurturingTag(id: string): Promise<boolean>;
+
+  // Sample Sites
+  getSampleSite(id: string): Promise<SampleSite | undefined>;
+  getSampleSiteBySlug(slug: string): Promise<SampleSite | undefined>;
+  getSampleSitesByLead(leadId: string): Promise<SampleSite[]>;
+  createSampleSite(site: InsertSampleSite): Promise<SampleSite>;
+  updateSampleSite(id: string, data: Partial<InsertSampleSite>): Promise<SampleSite | undefined>;
+  deleteSampleSite(id: string): Promise<boolean>;
 }
 
 export class MemStorage implements IStorage {
@@ -249,6 +258,7 @@ export class MemStorage implements IStorage {
   private scheduledMessages: Map<string, ScheduledMessage> = new Map();
   private messageEngagements: Map<string, MessageEngagement> = new Map();
   private leadNurturingTags: Map<string, LeadNurturingTag> = new Map();
+  private sampleSites: Map<string, SampleSite> = new Map();
 
   constructor() {
     this.seedData();
@@ -1274,6 +1284,64 @@ export class MemStorage implements IStorage {
 
   async deleteLeadNurturingTag(id: string): Promise<boolean> {
     return this.leadNurturingTags.delete(id);
+  }
+
+  // Sample Sites
+  async getSampleSite(id: string): Promise<SampleSite | undefined> {
+    return this.sampleSites.get(id);
+  }
+
+  async getSampleSiteBySlug(slug: string): Promise<SampleSite | undefined> {
+    return Array.from(this.sampleSites.values()).find((s) => s.slug === slug);
+  }
+
+  async getSampleSitesByLead(leadId: string): Promise<SampleSite[]> {
+    return Array.from(this.sampleSites.values()).filter((s) => s.leadId === leadId);
+  }
+
+  async createSampleSite(insertSite: InsertSampleSite): Promise<SampleSite> {
+    const id = randomUUID();
+    const site: SampleSite = {
+      id,
+      leadId: insertSite.leadId,
+      businessId: insertSite.businessId,
+      slug: insertSite.slug,
+      businessName: insertSite.businessName,
+      tagline: insertSite.tagline ?? null,
+      industry: insertSite.industry ?? null,
+      heroImageUrl: insertSite.heroImageUrl ?? null,
+      colorScheme: insertSite.colorScheme ?? null,
+      aboutText: insertSite.aboutText ?? null,
+      servicesJson: insertSite.servicesJson ?? null,
+      contactInfo: insertSite.contactInfo ?? null,
+      testimonials: insertSite.testimonials ?? null,
+      galleryImages: insertSite.galleryImages ?? null,
+      hasOnlineBooking: insertSite.hasOnlineBooking ?? true,
+      hasContactForm: insertSite.hasContactForm ?? true,
+      hasGoogleMap: insertSite.hasGoogleMap ?? true,
+      hasSocialLinks: insertSite.hasSocialLinks ?? true,
+      qrCodeDataUrl: insertSite.qrCodeDataUrl ?? null,
+      viewCount: 0,
+      lastViewedAt: null,
+      status: insertSite.status ?? "generating",
+      expiresAt: insertSite.expiresAt ?? null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    this.sampleSites.set(id, site);
+    return site;
+  }
+
+  async updateSampleSite(id: string, data: Partial<InsertSampleSite>): Promise<SampleSite | undefined> {
+    const site = this.sampleSites.get(id);
+    if (!site) return undefined;
+    const updated = { ...site, ...data, updatedAt: new Date() };
+    this.sampleSites.set(id, updated);
+    return updated;
+  }
+
+  async deleteSampleSite(id: string): Promise<boolean> {
+    return this.sampleSites.delete(id);
   }
 }
 
