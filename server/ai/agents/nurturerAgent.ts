@@ -18,6 +18,12 @@ import { storage } from "../../storage";
 import { eventBus } from "../../eventBus";
 import { sendEmail, processEmailTemplate, emailTemplates, generateTrackingPixel, wrapLinksForTracking, isEmailConfigured } from "../../services/emailService";
 import { sendSMS, processSMSTemplate, smsTemplates, isSMSConfigured } from "../../services/smsService";
+import {
+  generatePersonalizedContent,
+  isAppropriateTime,
+  getOptimalSendTime,
+  detectReplyIntent,
+} from "../../services/aiPersonalizationService";
 
 interface NurturingContext {
   leadId: string;
@@ -27,6 +33,21 @@ interface NurturingContext {
   contactName: string;
   contactEmail?: string;
   contactPhone?: string;
+  // Enhanced context for AI personalization
+  contactRole?: string;
+  industry?: string;
+  city?: string;
+  // Online presence data from verifier agent
+  hasWebsite: boolean;
+  websiteQuality?: string;
+  hasYelp: boolean;
+  yelpRating?: number;
+  yelpReviewCount?: number;
+  hasGoogleBusiness: boolean;
+  googleRating?: number;
+  hasSocialMedia: boolean;
+  socialPlatforms?: string[];
+  onlinePresenceStrength: string;
 }
 
 // Default sequence configuration (if no active sequence exists)
@@ -109,7 +130,7 @@ export async function enrollLeadInNurturing(
 }
 
 /**
- * Schedule all messages for a sequence
+ * Schedule all messages for a sequence with AI personalization and smart timing
  */
 async function scheduleSequenceMessages(
   agentId: string,
@@ -117,10 +138,39 @@ async function scheduleSequenceMessages(
   context: NurturingContext,
   steps: Awaited<ReturnType<typeof storage.getStepsBySequence>>
 ): Promise<void> {
-  const now = new Date();
+  // Use smart timing - start at optimal time for Hawaii businesses
+  const baseTime = getOptimalSendTime();
+  let cumulativeDelay = 0;
 
   for (const step of steps) {
-    const scheduledFor = new Date(now.getTime() + step.delayMinutes * 60 * 1000);
+    cumulativeDelay += step.delayMinutes;
+    let scheduledFor = new Date(baseTime.getTime() + cumulativeDelay * 60 * 1000);
+
+    // Apply smart timing adjustment - ensure messages land during business hours
+    scheduledFor = adjustForBusinessHours(scheduledFor);
+
+    // Determine message type for AI personalization
+    const messageType = getMessageType(step.name);
+
+    // Generate AI-personalized content
+    const personalizedContent = await generatePersonalizedContent({
+      businessName: context.businessName,
+      contactName: context.contactName,
+      contactRole: context.contactRole,
+      industry: context.industry,
+      city: context.city,
+      hasWebsite: context.hasWebsite,
+      websiteQuality: context.websiteQuality,
+      hasYelp: context.hasYelp,
+      yelpRating: context.yelpRating,
+      yelpReviewCount: context.yelpReviewCount,
+      hasGoogleBusiness: context.hasGoogleBusiness,
+      googleRating: context.googleRating,
+      hasSocialMedia: context.hasSocialMedia,
+      socialPlatforms: context.socialPlatforms,
+      onlinePresenceStrength: context.onlinePresenceStrength,
+      messageType,
+    });
 
     // Schedule email if channel includes email
     if ((step.channel === "email" || step.channel === "both") && context.contactEmail) {
@@ -131,8 +181,8 @@ async function scheduleSequenceMessages(
         contactId: context.contactId,
         channel: "email",
         scheduledFor,
-        body: step.emailBody || getDefaultEmailBody(step.name, context),
-        subject: step.emailSubject || getDefaultEmailSubject(step.name, context),
+        body: step.emailBody || personalizedContent.emailBody || getDefaultEmailBody(step.name, context),
+        subject: step.emailSubject || personalizedContent.emailSubject || getDefaultEmailSubject(step.name, context),
         status: "pending",
       });
     }
@@ -146,11 +196,47 @@ async function scheduleSequenceMessages(
         contactId: context.contactId,
         channel: "sms",
         scheduledFor,
-        body: step.smsBody || getDefaultSMSBody(step.name, context),
+        body: step.smsBody || personalizedContent.smsBody || getDefaultSMSBody(step.name, context),
         status: "pending",
       });
     }
   }
+}
+
+/**
+ * Determine message type from step name for AI personalization
+ */
+function getMessageType(stepName: string): "welcome" | "followUp24h" | "followUp48h" | "reEngagement" {
+  const name = stepName.toLowerCase();
+  if (name.includes("welcome") || name.includes("first")) return "welcome";
+  if (name.includes("24") || name.includes("first follow")) return "followUp24h";
+  if (name.includes("48") || name.includes("engagement")) return "followUp48h";
+  if (name.includes("re-engage") || name.includes("cold") || name.includes("7 day")) return "reEngagement";
+  return "welcome";
+}
+
+/**
+ * Adjust scheduled time to fall within Hawaii business hours (9 AM - 6 PM HST)
+ */
+function adjustForBusinessHours(scheduledTime: Date): Date {
+  const hawaiiOffset = -10 * 60; // HST offset in minutes
+  const utcMinutes = scheduledTime.getUTCHours() * 60 + scheduledTime.getUTCMinutes();
+  const hawaiiMinutes = ((utcMinutes + hawaiiOffset) % 1440 + 1440) % 1440;
+  const hawaiiHour = Math.floor(hawaiiMinutes / 60);
+
+  // If outside business hours, adjust to next available slot
+  if (hawaiiHour < 9) {
+    // Before 9 AM - push to 9 AM same day
+    const adjustment = (9 * 60 - hawaiiMinutes) * 60 * 1000;
+    return new Date(scheduledTime.getTime() + adjustment);
+  } else if (hawaiiHour >= 18) {
+    // After 6 PM - push to 9 AM next day
+    const minutesToMidnight = 1440 - hawaiiMinutes;
+    const minutesTo9AM = minutesToMidnight + 9 * 60;
+    return new Date(scheduledTime.getTime() + minutesTo9AM * 60 * 1000);
+  }
+
+  return scheduledTime;
 }
 
 /**
@@ -513,7 +599,18 @@ export async function runNurturerAgent(
     return { enrolled: false, messagesScheduled: 0 };
   }
 
-  // Build nurturing context
+  // Fetch online presence data from verifier agent results
+  const onlinePresence = await storage.getOnlinePresenceByBusiness(businessId);
+
+  // Build social platforms array from presence data
+  const socialPlatforms: string[] = [];
+  if (onlinePresence?.facebookUrl) socialPlatforms.push("facebook");
+  if (onlinePresence?.instagramUrl) socialPlatforms.push("instagram");
+  if (onlinePresence?.twitterUrl) socialPlatforms.push("twitter");
+  if (onlinePresence?.linkedinUrl) socialPlatforms.push("linkedin");
+  if (onlinePresence?.tiktokUrl) socialPlatforms.push("tiktok");
+
+  // Build nurturing context with online presence data for AI personalization
   const context: NurturingContext = {
     leadId: lead.id,
     businessId: business.id,
@@ -522,6 +619,21 @@ export async function runNurturerAgent(
     contactName: contact.fullName,
     contactEmail: contact.email || undefined,
     contactPhone: contact.phone || undefined,
+    // Enhanced context for AI personalization
+    contactRole: contact.role || undefined,
+    industry: business.industry || undefined,
+    city: business.city || undefined,
+    // Online presence data from verifier agent
+    hasWebsite: onlinePresence?.websiteFound ?? false,
+    websiteQuality: onlinePresence?.websiteQuality || "none",
+    hasYelp: onlinePresence?.yelpFound ?? false,
+    yelpRating: onlinePresence?.yelpRating ?? undefined,
+    yelpReviewCount: onlinePresence?.yelpReviewCount ?? undefined,
+    hasGoogleBusiness: onlinePresence?.googleBusinessFound ?? false,
+    googleRating: onlinePresence?.googleRating ?? undefined,
+    hasSocialMedia: onlinePresence?.socialPresence ?? false,
+    socialPlatforms: socialPlatforms.length > 0 ? socialPlatforms : undefined,
+    onlinePresenceStrength: onlinePresence?.onlinePresenceStrength || "none",
   };
 
   // Skip if no contact method available
@@ -538,6 +650,191 @@ export async function runNurturerAgent(
   const pendingMessages = scheduledMessages.filter(m => m.status === "pending");
 
   return { enrolled: true, messagesScheduled: pendingMessages.length };
+}
+
+/**
+ * Handle email reply with AI intent detection
+ */
+export async function handleEmailReply(
+  agentId: string,
+  messageId: string,
+  replyText: string
+): Promise<{
+  intent: string;
+  action: string;
+  suggestedResponse?: string;
+}> {
+  const message = await storage.getScheduledMessage(messageId);
+  if (!message) {
+    return { intent: "unknown", action: "none" };
+  }
+
+  // Record the reply engagement
+  await handleMessageEngagement(agentId, messageId, "reply");
+
+  // Get context for AI analysis
+  const lead = await storage.getLead(message.leadId);
+  const business = lead ? await storage.getBusiness(lead.businessId) : null;
+  const originalContext = `Outreach to ${business?.name || "business"} about website services. Original subject: ${message.subject}`;
+
+  // Use AI to detect intent
+  const intentResult = await detectReplyIntent(replyText, originalContext);
+
+  // Take action based on intent
+  switch (intentResult.intent) {
+    case "interested":
+      // Tag as interested and escalate for human follow-up
+      await storage.createLeadNurturingTag({
+        leadId: message.leadId,
+        tag: "interested",
+        source: "email_reply",
+      });
+      await storage.createLeadNurturingTag({
+        leadId: message.leadId,
+        tag: "hot_lead",
+        source: "ai_detected",
+      });
+
+      // Update lead score significantly
+      if (lead) {
+        await storage.updateLead(lead.id, {
+          status: "contacted",
+          score: Math.min(100, (lead.score || 0) + 40),
+        });
+      }
+
+      // Pause nurturing sequence to avoid over-messaging
+      const enrollments = await storage.getEnrollmentsByLead(message.leadId);
+      for (const enrollment of enrollments) {
+        if (enrollment.status === "active") {
+          await storage.updateEnrollment(enrollment.id, { status: "paused" });
+        }
+      }
+
+      await eventBus.publish("LEAD_REPLY_INTERESTED", {
+        lead_id: message.leadId,
+        message_id: messageId,
+        confidence: intentResult.confidence,
+        suggested_response: intentResult.suggestedResponse,
+      }, { sourceAgent: agentId });
+
+      await storage.createActivityLog({
+        actorType: "agent",
+        actorId: agentId,
+        leadId: message.leadId,
+        action: "reply_detected_interested",
+        metadata: {
+          intent: intentResult.intent,
+          confidence: intentResult.confidence,
+          replySnippet: replyText.substring(0, 100),
+        },
+      });
+
+      return {
+        intent: "interested",
+        action: "escalate_human",
+        suggestedResponse: intentResult.suggestedResponse,
+      };
+
+    case "not_interested":
+      // Tag and respect their wishes
+      await storage.createLeadNurturingTag({
+        leadId: message.leadId,
+        tag: "not_interested",
+        source: "email_reply",
+      });
+
+      // Complete/stop nurturing sequence
+      const notInterestedEnrollments = await storage.getEnrollmentsByLead(message.leadId);
+      for (const enrollment of notInterestedEnrollments) {
+        if (enrollment.status === "active") {
+          await storage.updateEnrollment(enrollment.id, {
+            status: "completed",
+            completedAt: new Date(),
+          });
+        }
+      }
+
+      if (lead) {
+        await storage.updateLead(lead.id, { status: "archived" });
+      }
+
+      await storage.createActivityLog({
+        actorType: "agent",
+        actorId: agentId,
+        leadId: message.leadId,
+        action: "reply_detected_not_interested",
+        metadata: {
+          intent: intentResult.intent,
+          confidence: intentResult.confidence,
+        },
+      });
+
+      return { intent: "not_interested", action: "archived" };
+
+    case "question":
+      // Tag and auto-respond if AI is confident, else escalate
+      await storage.createLeadNurturingTag({
+        leadId: message.leadId,
+        tag: "has_question",
+        source: "email_reply",
+      });
+
+      if (lead) {
+        await storage.updateLead(lead.id, {
+          score: Math.min(100, (lead.score || 0) + 15),
+        });
+      }
+
+      if (intentResult.shouldRespond && intentResult.suggestedResponse) {
+        // AI will handle response
+        await storage.createActivityLog({
+          actorType: "agent",
+          actorId: agentId,
+          leadId: message.leadId,
+          action: "reply_detected_question_auto_response",
+          metadata: {
+            intent: intentResult.intent,
+            confidence: intentResult.confidence,
+            autoResponse: intentResult.suggestedResponse,
+          },
+        });
+
+        return {
+          intent: "question",
+          action: "auto_respond",
+          suggestedResponse: intentResult.suggestedResponse,
+        };
+      } else {
+        // Escalate to human
+        await eventBus.publish("LEAD_QUESTION_RECEIVED", {
+          lead_id: message.leadId,
+          message_id: messageId,
+          question: replyText,
+        }, { sourceAgent: agentId });
+
+        return {
+          intent: "question",
+          action: "escalate_human",
+          suggestedResponse: intentResult.suggestedResponse,
+        };
+      }
+
+    case "unsubscribe":
+      // Handle unsubscribe request
+      await handleMessageEngagement(agentId, messageId, "unsubscribe");
+      return { intent: "unsubscribe", action: "unsubscribed" };
+
+    default:
+      // Unknown intent - escalate for human review
+      await eventBus.publish("LEAD_REPLY_UNKNOWN", {
+        lead_id: message.leadId,
+        message_id: messageId,
+        reply_text: replyText,
+      }, { sourceAgent: agentId });
+
+      return { intent: "unknown", action: "escalate_human" };
+  }
 }
 
 /**

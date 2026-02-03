@@ -183,14 +183,40 @@ export type Lead = typeof leads.$inferSelect;
 // ============================================================
 // ONLINE PRESENCE CHECK
 // ============================================================
+export const onlinePresenceStrengthEnum = ["none", "weak", "moderate", "strong"] as const;
+export type OnlinePresenceStrength = typeof onlinePresenceStrengthEnum[number];
+
 export const onlinePresenceChecks = pgTable("online_presence_checks", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   businessId: varchar("business_id").notNull(),
+  // Website info
   websiteFound: boolean("website_found").default(false),
+  websiteUrl: text("website_url"),
+  websiteActive: boolean("website_active").default(false),
+  websiteQuality: text("website_quality"), // "none", "basic", "professional"
   domainChecked: text("domain_checked"),
+  // Google Business
   googleBusinessFound: boolean("google_business_found").default(false),
+  googleBusinessUrl: text("google_business_url"),
+  googleRating: real("google_rating"), // 1.0 - 5.0
+  googleReviewCount: integer("google_review_count"),
+  // Yelp
+  yelpFound: boolean("yelp_found").default(false),
+  yelpUrl: text("yelp_url"),
+  yelpRating: real("yelp_rating"), // 1.0 - 5.0
+  yelpReviewCount: integer("yelp_review_count"),
+  // Social Media
   socialPresence: boolean("social_presence").default(false),
+  facebookUrl: text("facebook_url"),
+  instagramUrl: text("instagram_url"),
+  twitterUrl: text("twitter_url"),
+  linkedinUrl: text("linkedin_url"),
+  tiktokUrl: text("tiktok_url"),
+  // Overall assessment
+  onlinePresenceStrength: text("online_presence_strength").default("none"), // none, weak, moderate, strong
   confidenceScore: integer("confidence_score").default(0),
+  reasoning: text("reasoning"),
+  recommendation: text("recommendation"), // prospect, archive
   checkedAt: timestamp("checked_at").defaultNow(),
 });
 

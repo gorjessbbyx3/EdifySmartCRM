@@ -2,7 +2,7 @@ import type { Express } from "express";
 import type { Server } from "http";
 import { storage } from "./storage";
 import { eventBus } from "./eventBus";
-import { runCrawlerAgent, runVerifierAgent, runContactAgent, runCallerAgent, isVapiConfigured, handleVapiWebhook, runNurturerAgent, processScheduledMessages, handleMessageEngagement, isNurturingConfigured } from "./ai/agents";
+import { runCrawlerAgent, runVerifierAgent, runContactAgent, runCallerAgent, isVapiConfigured, handleVapiWebhook, runNurturerAgent, processScheduledMessages, handleMessageEngagement, handleEmailReply, isNurturingConfigured } from "./ai/agents";
 import { isAIConfigured } from "./ai/client";
 import { 
   insertLeadSchema, insertBusinessSchema, insertContactSchema, 
@@ -1844,6 +1844,76 @@ export async function registerRoutes(server: Server, app: Express): Promise<void
     } catch (error) {
       console.error("Error processing unsubscribe:", error);
       res.status(500).send("Error processing unsubscribe request");
+    }
+  });
+
+  // Email reply handling with AI intent detection
+  app.post("/api/nurturing/reply/:messageId", async (req, res) => {
+    try {
+      const { replyText } = req.body;
+      if (!replyText) {
+        return res.status(400).json({ error: "replyText is required" });
+      }
+
+      const agent = await storage.getAgentByType("nurturer");
+      const agentId = agent?.id || "nurturer-agent";
+
+      const result = await handleEmailReply(agentId, req.params.messageId, replyText);
+
+      await storage.createActivityLog({
+        actorType: "system",
+        actorId: "email-reply-handler",
+        action: "email_reply_processed",
+        metadata: {
+          messageId: req.params.messageId,
+          intent: result.intent,
+          action: result.action,
+        },
+      });
+
+      res.json(result);
+    } catch (error) {
+      console.error("Error processing email reply:", error);
+      res.status(500).json({ error: "Failed to process email reply" });
+    }
+  });
+
+  // Webhook endpoint for incoming emails (e.g., from SendGrid Inbound Parse)
+  app.post("/api/webhooks/email/inbound", async (req, res) => {
+    try {
+      const { from, to, subject, text, html } = req.body;
+      console.log("[Email Inbound] Received email from:", from, "subject:", subject);
+
+      // Extract message ID from reply email (looking for tracking ID in headers or body)
+      const trackingIdMatch = (text || html || "").match(/message-id:\s*([a-f0-9-]+)/i)
+        || to?.match(/reply\+([a-f0-9-]+)@/i);
+
+      if (trackingIdMatch) {
+        const messageId = trackingIdMatch[1];
+        const agent = await storage.getAgentByType("nurturer");
+        const agentId = agent?.id || "nurturer-agent";
+
+        const result = await handleEmailReply(agentId, messageId, text || html || "");
+
+        // If AI suggests auto-response and lead asked a question
+        if (result.action === "auto_respond" && result.suggestedResponse) {
+          // Queue auto-response (would integrate with email service)
+          await eventBus.publish("AUTO_RESPONSE_QUEUED", {
+            original_message_id: messageId,
+            response: result.suggestedResponse,
+            intent: result.intent,
+          });
+        }
+
+        res.json({ received: true, processed: true, result });
+      } else {
+        // Log unknown inbound email
+        console.log("[Email Inbound] Could not match to existing message");
+        res.json({ received: true, processed: false, reason: "no_matching_message" });
+      }
+    } catch (error) {
+      console.error("Error processing inbound email webhook:", error);
+      res.status(500).json({ error: "Failed to process inbound email" });
     }
   });
 
