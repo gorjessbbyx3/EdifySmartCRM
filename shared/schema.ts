@@ -628,6 +628,9 @@ export const eventTypeEnum = [
   "MESSAGE_ENGAGEMENT_RECEIVED",
   "NURTURING_COMPLETED",
   "LEAD_TAGGED",
+  // Approval workflow events
+  "CONTENT_APPROVED",
+  "CONTENT_REJECTED",
 ] as const;
 export type EventType = typeof eventTypeEnum[number];
 

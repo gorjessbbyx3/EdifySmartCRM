@@ -84,6 +84,7 @@ export interface IStorage {
 
   // Contacts
   getAllContacts(): Promise<Contact[]>;
+  getContact(id: string): Promise<Contact | undefined>;
   getContactsByBusiness(businessId: string): Promise<Contact[]>;
   createContact(contact: InsertContact): Promise<Contact>;
   updateContact(id: string, data: Partial<InsertContact>): Promise<Contact | undefined>;
@@ -569,6 +570,10 @@ export class MemStorage implements IStorage {
     return Array.from(this.contacts.values()).sort(
       (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
     );
+  }
+
+  async getContact(id: string): Promise<Contact | undefined> {
+    return this.contacts.get(id);
   }
 
   async getContactsByBusiness(businessId: string): Promise<Contact[]> {
