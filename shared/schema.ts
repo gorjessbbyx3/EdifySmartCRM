@@ -70,7 +70,7 @@ export type User = typeof users.$inferSelect;
 // ============================================================
 // AI AGENTS
 // ============================================================
-export const agentTypeEnum = ["crawler", "verifier", "contact", "caller", "reporter", "form_agent"] as const;
+export const agentTypeEnum = ["crawler", "verifier", "contact", "caller", "reporter", "form_agent", "nurturer"] as const;
 export type AgentType = typeof agentTypeEnum[number];
 
 export const agentStatusEnum = ["active", "paused", "error"] as const;
@@ -183,14 +183,40 @@ export type Lead = typeof leads.$inferSelect;
 // ============================================================
 // ONLINE PRESENCE CHECK
 // ============================================================
+export const onlinePresenceStrengthEnum = ["none", "weak", "moderate", "strong"] as const;
+export type OnlinePresenceStrength = typeof onlinePresenceStrengthEnum[number];
+
 export const onlinePresenceChecks = pgTable("online_presence_checks", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   businessId: varchar("business_id").notNull(),
+  // Website info
   websiteFound: boolean("website_found").default(false),
+  websiteUrl: text("website_url"),
+  websiteActive: boolean("website_active").default(false),
+  websiteQuality: text("website_quality"), // "none", "basic", "professional"
   domainChecked: text("domain_checked"),
+  // Google Business
   googleBusinessFound: boolean("google_business_found").default(false),
+  googleBusinessUrl: text("google_business_url"),
+  googleRating: real("google_rating"), // 1.0 - 5.0
+  googleReviewCount: integer("google_review_count"),
+  // Yelp
+  yelpFound: boolean("yelp_found").default(false),
+  yelpUrl: text("yelp_url"),
+  yelpRating: real("yelp_rating"), // 1.0 - 5.0
+  yelpReviewCount: integer("yelp_review_count"),
+  // Social Media
   socialPresence: boolean("social_presence").default(false),
+  facebookUrl: text("facebook_url"),
+  instagramUrl: text("instagram_url"),
+  twitterUrl: text("twitter_url"),
+  linkedinUrl: text("linkedin_url"),
+  tiktokUrl: text("tiktok_url"),
+  // Overall assessment
+  onlinePresenceStrength: text("online_presence_strength").default("none"), // none, weak, moderate, strong
   confidenceScore: integer("confidence_score").default(0),
+  reasoning: text("reasoning"),
+  recommendation: text("recommendation"), // prospect, archive
   checkedAt: timestamp("checked_at").defaultNow(),
 });
 
@@ -503,6 +529,7 @@ export const eventSubscriptions = [
   { agentId: "caller-agent", subscribesTo: ["CONTACT_ENRICHED", "CALL_REQUESTED"] },
   { agentId: "reporter-agent", subscribesTo: ["*"] },
   { agentId: "form-agent", subscribesTo: ["ONLINE_PRESENCE_VERIFIED"] },
+  { agentId: "nurturer-agent", subscribesTo: ["CONTACT_ENRICHED", "MESSAGE_ENGAGEMENT_RECEIVED"] },
 ] as const;
 
 // ============================================================
@@ -551,6 +578,13 @@ export const agentDefinitions = [
     description: "Submits Web Form Submissions to business contact pages.",
     icon: "FileText",
   },
+  {
+    id: "nurturer-agent",
+    name: "Nurturing Agent",
+    type: "nurturer" as AgentType,
+    description: "Sends automated email/SMS sequences to nurture leads with weak online presence. Tracks engagement and tags leads.",
+    icon: "Mail",
+  },
 ] as const;
 
 // ============================================================
@@ -587,6 +621,16 @@ export const eventTypeEnum = [
   "LEAD_STATUS_UPDATED",
   "ACTIVITY_LOGGED",
   "AGENT_ERROR",
+  // Nurturing events
+  "NURTURING_ENROLLED",
+  "NURTURING_MESSAGE_SENT",
+  "NURTURING_MESSAGE_FAILED",
+  "MESSAGE_ENGAGEMENT_RECEIVED",
+  "NURTURING_COMPLETED",
+  "LEAD_TAGGED",
+  // Approval workflow events
+  "CONTENT_APPROVED",
+  "CONTENT_REJECTED",
 ] as const;
 export type EventType = typeof eventTypeEnum[number];
 
@@ -809,3 +853,276 @@ export const insertClientNoteSchema = createInsertSchema(clientNotes).omit({
 
 export type InsertClientNote = z.infer<typeof insertClientNoteSchema>;
 export type ClientNote = typeof clientNotes.$inferSelect;
+
+// ============================================================
+// NURTURING SEQUENCE (Automated lead nurturing templates)
+// ============================================================
+export const nurturingSequenceStatusEnum = ["active", "paused", "draft"] as const;
+export type NurturingSequenceStatus = typeof nurturingSequenceStatusEnum[number];
+
+export const nurturingSequences = pgTable("nurturing_sequences", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  description: text("description"),
+  status: text("status").notNull().default("draft"),
+  triggerEvent: text("trigger_event").notNull(), // e.g., "LEAD_CREATED", "ONLINE_PRESENCE_VERIFIED"
+  organizationId: varchar("organization_id"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const insertNurturingSequenceSchema = createInsertSchema(nurturingSequences).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertNurturingSequence = z.infer<typeof insertNurturingSequenceSchema>;
+export type NurturingSequence = typeof nurturingSequences.$inferSelect;
+
+// ============================================================
+// NURTURING STEP (Individual steps in a sequence)
+// ============================================================
+export const nurturingChannelEnum = ["email", "sms", "both"] as const;
+export type NurturingChannel = typeof nurturingChannelEnum[number];
+
+export const nurturingSteps = pgTable("nurturing_steps", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  sequenceId: varchar("sequence_id").notNull(),
+  stepOrder: integer("step_order").notNull().default(1),
+  name: text("name").notNull(),
+  channel: text("channel").notNull().default("email"), // email, sms, both
+  delayMinutes: integer("delay_minutes").notNull().default(0), // delay from previous step or trigger
+  emailSubject: text("email_subject"),
+  emailBody: text("email_body"),
+  smsBody: text("sms_body"),
+  isEngagementCheck: boolean("is_engagement_check").default(false), // whether to check engagement before proceeding
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertNurturingStepSchema = createInsertSchema(nurturingSteps).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertNurturingStep = z.infer<typeof insertNurturingStepSchema>;
+export type NurturingStep = typeof nurturingSteps.$inferSelect;
+
+// ============================================================
+// LEAD NURTURING ENROLLMENT (Tracks leads in sequences)
+// ============================================================
+export const enrollmentStatusEnum = ["active", "completed", "paused", "unsubscribed"] as const;
+export type EnrollmentStatus = typeof enrollmentStatusEnum[number];
+
+export const leadNurturingEnrollments = pgTable("lead_nurturing_enrollments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  leadId: varchar("lead_id").notNull(),
+  sequenceId: varchar("sequence_id").notNull(),
+  currentStepId: varchar("current_step_id"),
+  status: text("status").notNull().default("active"),
+  enrolledAt: timestamp("enrolled_at").defaultNow(),
+  completedAt: timestamp("completed_at"),
+  pausedAt: timestamp("paused_at"),
+});
+
+export const insertLeadNurturingEnrollmentSchema = createInsertSchema(leadNurturingEnrollments).omit({
+  id: true,
+  enrolledAt: true,
+});
+
+export type InsertLeadNurturingEnrollment = z.infer<typeof insertLeadNurturingEnrollmentSchema>;
+export type LeadNurturingEnrollment = typeof leadNurturingEnrollments.$inferSelect;
+
+// ============================================================
+// SCHEDULED MESSAGE (Messages queued to be sent)
+// ============================================================
+export const scheduledMessageStatusEnum = ["pending_approval", "approved", "pending", "sent", "failed", "cancelled", "rejected"] as const;
+export type ScheduledMessageStatus = typeof scheduledMessageStatusEnum[number];
+
+export const scheduledMessages = pgTable("scheduled_messages", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  enrollmentId: varchar("enrollment_id").notNull(),
+  stepId: varchar("step_id").notNull(),
+  leadId: varchar("lead_id").notNull(),
+  contactId: varchar("contact_id"),
+  channel: text("channel").notNull(), // email or sms
+  scheduledFor: timestamp("scheduled_for").notNull(),
+  status: text("status").notNull().default("pending_approval"),
+  subject: text("subject"), // for email
+  body: text("body").notNull(),
+  sentAt: timestamp("sent_at"),
+  errorMessage: text("error_message"),
+  // Approval workflow fields
+  approvalStatus: text("approval_status").default("pending"), // pending, approved, rejected
+  approvedBy: varchar("approved_by"),
+  approvedAt: timestamp("approved_at"),
+  rejectionReason: text("rejection_reason"),
+  // Original content before edits (for comparison)
+  originalBody: text("original_body"),
+  originalSubject: text("original_subject"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertScheduledMessageSchema = createInsertSchema(scheduledMessages).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertScheduledMessage = z.infer<typeof insertScheduledMessageSchema>;
+export type ScheduledMessage = typeof scheduledMessages.$inferSelect;
+
+// ============================================================
+// MESSAGE ENGAGEMENT (Tracks opens, clicks, replies)
+// ============================================================
+export const engagementTypeEnum = ["open", "click", "reply", "unsubscribe", "bounce"] as const;
+export type EngagementType = typeof engagementTypeEnum[number];
+
+export const messageEngagements = pgTable("message_engagements", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  messageId: varchar("message_id").notNull(),
+  leadId: varchar("lead_id").notNull(),
+  engagementType: text("engagement_type").notNull(),
+  metadata: jsonb("metadata"), // e.g., { linkClicked: "..." }
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertMessageEngagementSchema = createInsertSchema(messageEngagements).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertMessageEngagement = z.infer<typeof insertMessageEngagementSchema>;
+export type MessageEngagement = typeof messageEngagements.$inferSelect;
+
+// ============================================================
+// LEAD NURTURING TAGS (Behavioral tagging based on engagement)
+// ============================================================
+export const leadNurturingTags = pgTable("lead_nurturing_tags", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  leadId: varchar("lead_id").notNull(),
+  tag: text("tag").notNull(), // e.g., "engaged", "cold", "interested", "hot"
+  source: text("source"), // what triggered this tag
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertLeadNurturingTagSchema = createInsertSchema(leadNurturingTags).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertLeadNurturingTag = z.infer<typeof insertLeadNurturingTagSchema>;
+export type LeadNurturingTag = typeof leadNurturingTags.$inferSelect;
+
+// ============================================================
+// SAMPLE SITES (Mock websites generated for leads)
+// ============================================================
+export const sampleSiteStatusEnum = ["generating", "pending_approval", "approved", "rejected", "active", "expired", "archived"] as const;
+export type SampleSiteStatus = typeof sampleSiteStatusEnum[number];
+
+export const sampleSites = pgTable("sample_sites", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  leadId: varchar("lead_id").notNull(),
+  businessId: varchar("business_id").notNull(),
+  // URL slug (e.g., "hairsalon808" for edifylimited.tech/sample/hairsalon808)
+  slug: varchar("slug").notNull().unique(),
+  // Generated site content
+  businessName: text("business_name").notNull(),
+  tagline: text("tagline"),
+  industry: text("industry"),
+  heroImageUrl: text("hero_image_url"),
+  colorScheme: jsonb("color_scheme"), // { primary: "#...", secondary: "#...", accent: "#..." }
+  // Content sections
+  aboutText: text("about_text"),
+  servicesJson: jsonb("services_json"), // Array of { name, description, price? }
+  contactInfo: jsonb("contact_info"), // { phone, email, address, hours }
+  testimonials: jsonb("testimonials"), // Array of { name, text, rating }
+  galleryImages: jsonb("gallery_images"), // Array of image URLs
+  // Features shown
+  hasOnlineBooking: boolean("has_online_booking").default(true),
+  hasContactForm: boolean("has_contact_form").default(true),
+  hasGoogleMap: boolean("has_google_map").default(true),
+  hasSocialLinks: boolean("has_social_links").default(true),
+  // QR Code
+  qrCodeDataUrl: text("qr_code_data_url"), // Base64 encoded QR code image
+  // Tracking
+  viewCount: integer("view_count").default(0),
+  lastViewedAt: timestamp("last_viewed_at"),
+  // Status and timestamps
+  status: text("status").notNull().default("pending_approval"),
+  expiresAt: timestamp("expires_at"), // When the sample site link expires
+  // Approval workflow
+  approvalStatus: text("approval_status").default("pending"), // pending, approved, rejected
+  approvedBy: varchar("approved_by"),
+  approvedAt: timestamp("approved_at"),
+  rejectionReason: text("rejection_reason"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const insertSampleSiteSchema = createInsertSchema(sampleSites).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertSampleSite = z.infer<typeof insertSampleSiteSchema>;
+export type SampleSite = typeof sampleSites.$inferSelect;
+
+// ============================================================
+// APPROVAL EDIT REQUESTS (Chat messages for approval workflow)
+// ============================================================
+export const approvalItemTypeEnum = ["sample_site", "scheduled_message"] as const;
+export type ApprovalItemType = typeof approvalItemTypeEnum[number];
+
+export const approvalEditRequests = pgTable("approval_edit_requests", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  // What item is being edited
+  itemType: text("item_type").notNull(), // "sample_site" or "scheduled_message"
+  itemId: varchar("item_id").notNull(),
+  leadId: varchar("lead_id").notNull(),
+  // The edit request/chat message
+  role: text("role").notNull(), // "user" or "assistant"
+  message: text("message").notNull(),
+  // If AI made changes, store them here
+  appliedChanges: jsonb("applied_changes"), // { field: "tagline", before: "...", after: "..." }
+  // Status
+  status: text("status").default("pending"), // pending, applied, rejected
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertApprovalEditRequestSchema = createInsertSchema(approvalEditRequests).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertApprovalEditRequest = z.infer<typeof insertApprovalEditRequestSchema>;
+export type ApprovalEditRequest = typeof approvalEditRequests.$inferSelect;
+
+// ============================================================
+// APPROVAL QUEUE (Unified queue for items awaiting approval)
+// ============================================================
+export const approvalQueue = pgTable("approval_queue", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  itemType: text("item_type").notNull(), // "sample_site" or "scheduled_message"
+  itemId: varchar("item_id").notNull(),
+  leadId: varchar("lead_id").notNull(),
+  businessName: text("business_name").notNull(),
+  // Preview content for quick review
+  previewTitle: text("preview_title"),
+  previewContent: text("preview_content"),
+  // Status
+  status: text("status").notNull().default("pending"), // pending, approved, rejected
+  priority: integer("priority").default(0), // Higher = more urgent
+  // Timestamps
+  createdAt: timestamp("created_at").defaultNow(),
+  reviewedAt: timestamp("reviewed_at"),
+  reviewedBy: varchar("reviewed_by"),
+});
+
+export const insertApprovalQueueSchema = createInsertSchema(approvalQueue).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertApprovalQueue = z.infer<typeof insertApprovalQueueSchema>;
+export type ApprovalQueue = typeof approvalQueue.$inferSelect;

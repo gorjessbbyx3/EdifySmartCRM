@@ -11,6 +11,9 @@ import {
   Radio,
   Building2,
   Globe,
+  Mail,
+  QrCode,
+  CheckCircle,
 } from "lucide-react";
 import {
   Sidebar,
@@ -52,7 +55,25 @@ const mainNavItems = [
     title: "AI Agents",
     url: "/agents",
     icon: Bot,
-    badge: "6 Active",
+    badge: "7 Active",
+  },
+  {
+    title: "Nurturing",
+    url: "/nurturing",
+    icon: Mail,
+    badge: "Auto",
+  },
+  {
+    title: "Sample Sites",
+    url: "/sample-sites",
+    icon: QrCode,
+    badge: "Preview",
+  },
+  {
+    title: "Approval Queue",
+    url: "/approval-queue",
+    icon: CheckCircle,
+    badge: "Review",
   },
   {
     title: "Event Stream",
